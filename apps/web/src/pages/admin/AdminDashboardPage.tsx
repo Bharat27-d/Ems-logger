@@ -168,12 +168,13 @@ const AdminDashboardContent: React.FC = () => {
           <Badge variant="active" dot className="px-2.5 py-1 text-xs">
             {activeSessions.length} MEMBERS ON DUTY
           </Badge>
-          <Button asChild variant="default" size="sm">
-            <Link to="/admin/duty-board">
-              <Radio className="w-3.5 h-3.5 mr-1" />
-              <span>Live Duty Board</span>
-            </Link>
-          </Button>
+          <Link
+            to="/admin/duty-board"
+            className="inline-flex items-center justify-center gap-1.5 h-8 rounded-md px-3 text-xs bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 font-medium transition-colors"
+          >
+            <Radio className="w-3.5 h-3.5" />
+            <span>Live Duty Board</span>
+          </Link>
         </div>
       </div>
 
