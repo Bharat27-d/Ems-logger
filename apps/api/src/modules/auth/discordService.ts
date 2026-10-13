@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { env } from '../../config/env.js';
 import { db, firebaseAuth } from '../../config/firebase.js';
 import { User, AccountRequest, SYSTEM_ROLE_IDS } from '@ems/shared';
-import { AppError, ForbiddenError } from '../../utils/errors.js';
+import { AppError } from '../../utils/errors.js';
 import { logger } from '../../utils/logger.js';
 import { createAuditLog } from '../audit/auditService.js';
 import { allocateNextEmsId } from '../settings/settingsService.js';
@@ -146,14 +146,7 @@ export async function findOrCreateUserFromDiscord(discordUser: DiscordUserIdenti
     };
     await doc.ref.set(updated, { merge: true });
 
-    // Handle account status permissions
-    if (existing.accountStatus === 'suspended') {
-      throw new ForbiddenError('Your account has been suspended by an EMS administrator.');
-    }
-    if (existing.accountStatus === 'rejected') {
-      throw new ForbiddenError(`Your account request was rejected: ${existing.rejectionReason || 'Contact department leadership'}`);
-    }
-
+    // Issue custom token only for approved active accounts
     let customToken: string | undefined;
     if (existing.accountStatus === 'approved') {
       customToken = await firebaseAuth.createCustomToken(existing.uid, {

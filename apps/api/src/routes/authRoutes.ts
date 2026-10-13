@@ -171,6 +171,46 @@ router.get('/discord/callback', async (req: Request, res: Response) => {
 });
 
 /**
+ * Direct Client-Side Discord Login (Bypasses server token exchange and Cloudflare rate limits)
+ */
+router.post('/discord-direct', async (req: Request, res: Response) => {
+  const { accessToken, discordUser } = req.body;
+
+  if (!accessToken) {
+    return res.status(400).json({
+      success: false,
+      error: { message: 'Discord accessToken is required' },
+    });
+  }
+
+  try {
+    let profile = discordUser;
+    if (!profile || !profile.id) {
+      profile = await fetchDiscordUserProfile(accessToken);
+    }
+
+    const { user, customToken } = await findOrCreateUserFromDiscord(profile);
+
+    return res.json({
+      success: true,
+      data: {
+        accountStatus: user.accountStatus,
+        customToken: customToken || null,
+        user,
+        discordUserId: user.discordUserId,
+        rejectionReason: user.rejectionReason || null,
+      },
+    });
+  } catch (err) {
+    logger.error('Direct Discord login failed', { error: (err as Error).message });
+    return res.status(400).json({
+      success: false,
+      error: { message: (err as Error).message || 'Failed to authenticate Discord user' },
+    });
+  }
+});
+
+/**
  * Returns current authenticated member profile & permissions
  */
 router.get('/me', requireAuth, (req: Request, res: Response) => {

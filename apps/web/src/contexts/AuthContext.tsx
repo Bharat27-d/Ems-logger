@@ -65,8 +65,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [fetchUserProfile]);
 
   const loginWithDiscord = () => {
-    const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
-    window.location.href = `${backendUrl}/api/v1/auth/discord`;
+    const clientId = import.meta.env.VITE_DISCORD_CLIENT_ID || '1559511255138443304';
+    const redirectUri = `${window.location.origin}/auth/callback`;
+    const authUrl = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(
+      redirectUri
+    )}&response_type=token&scope=identify`;
+    window.location.href = authUrl;
   };
 
   const signInWithToken = async (customToken: string) => {
