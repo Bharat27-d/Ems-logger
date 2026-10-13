@@ -19,10 +19,11 @@ export function generateOAuthState(): string {
   return crypto.randomBytes(24).toString('hex');
 }
 
-export function getDiscordAuthUrl(state: string): string {
+export function getDiscordAuthUrl(state: string, redirectUri?: string): string {
+  const targetRedirectUri = redirectUri || env.DISCORD_REDIRECT_URI;
   const params = new URLSearchParams({
     client_id: env.DISCORD_CLIENT_ID,
-    redirect_uri: env.DISCORD_REDIRECT_URI,
+    redirect_uri: targetRedirectUri,
     response_type: 'code',
     scope: 'identify',
     state,
@@ -31,13 +32,14 @@ export function getDiscordAuthUrl(state: string): string {
   return `https://discord.com/api/oauth2/authorize?${params.toString()}`;
 }
 
-export async function exchangeDiscordCode(code: string): Promise<string> {
+export async function exchangeDiscordCode(code: string, redirectUri?: string): Promise<string> {
+  const targetRedirectUri = redirectUri || env.DISCORD_REDIRECT_URI;
   const body = new URLSearchParams({
     client_id: env.DISCORD_CLIENT_ID,
     client_secret: env.DISCORD_CLIENT_SECRET,
     grant_type: 'authorization_code',
     code,
-    redirect_uri: env.DISCORD_REDIRECT_URI,
+    redirect_uri: targetRedirectUri,
   });
 
   const response = await fetch('https://discord.com/api/oauth2/token', {

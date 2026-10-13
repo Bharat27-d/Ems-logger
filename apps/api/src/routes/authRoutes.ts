@@ -43,7 +43,15 @@ router.get('/discord', (req: Request, res: Response) => {
     }
   }
 
-  // Store state and origin in secure HTTP-only cookies
+  // Dynamically resolve redirect URI if running on cloud host (e.g. Render)
+  const protocol = req.headers['x-forwarded-proto'] || (req.secure ? 'https' : 'http');
+  const host = req.get('host');
+  let effectiveRedirectUri = env.DISCORD_REDIRECT_URI;
+  if (host && !host.includes('localhost') && (!effectiveRedirectUri || effectiveRedirectUri.includes('localhost'))) {
+    effectiveRedirectUri = `${protocol}://${host}/api/v1/auth/discord/callback`;
+  }
+
+  // Store state, origin, and redirect URI in secure HTTP-only cookies
   res.cookie('oauth_state', state, {
     httpOnly: true,
     secure: env.COOKIE_SECURE,
@@ -58,7 +66,14 @@ router.get('/discord', (req: Request, res: Response) => {
     maxAge: 10 * 60 * 1000,
   });
 
-  const authUrl = getDiscordAuthUrl(state);
+  res.cookie('oauth_redirect_uri', effectiveRedirectUri, {
+    httpOnly: true,
+    secure: env.COOKIE_SECURE,
+    sameSite: 'lax',
+    maxAge: 10 * 60 * 1000,
+  });
+
+  const authUrl = getDiscordAuthUrl(state, effectiveRedirectUri);
   res.redirect(authUrl);
 });
 
@@ -70,10 +85,12 @@ router.get('/discord/callback', async (req: Request, res: Response) => {
   const state = req.query.state as string;
   const storedState = req.cookies?.oauth_state as string;
   const targetOrigin = (req.cookies?.oauth_origin as string) || env.FRONTEND_URL;
+  const storedRedirectUri = (req.cookies?.oauth_redirect_uri as string) || env.DISCORD_REDIRECT_URI;
 
   // Clear state cookies
   res.clearCookie('oauth_state');
   res.clearCookie('oauth_origin');
+  res.clearCookie('oauth_redirect_uri');
 
   if (!code || !state || state !== storedState) {
     logger.warn('OAuth state mismatch or missing code', { state, storedState });
@@ -81,7 +98,7 @@ router.get('/discord/callback', async (req: Request, res: Response) => {
   }
 
   try {
-    const accessToken = await exchangeDiscordCode(code);
+    const accessToken = await exchangeDiscordCode(code, storedRedirectUri);
     const discordUser = await fetchDiscordUserProfile(accessToken);
     const { user, customToken } = await findOrCreateUserFromDiscord(discordUser);
 
