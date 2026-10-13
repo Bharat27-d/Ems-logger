@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "baseUrl": ".",
+    "paths": {
+      "@ems/shared": ["packages/shared/src/index.ts"],
+      "@ems/shared/*": ["packages/shared/src/*"]
+    },
+    "skipLibCheck": true
+  },
+  "references": [
+    { "path": "./packages/shared" },
+    { "path": "./apps/api" },
+    { "path": "./apps/web" }
+  ],
+  "files": []
+}

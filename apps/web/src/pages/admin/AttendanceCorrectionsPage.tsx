@@ -10,9 +10,18 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { api } from '../../api/client';
-import { Button } from '../../components/ui/Button';
-import { Badge } from '../../components/ui/Badge';
-import { Modal } from '../../components/ui/Modal';
+import { Button } from '../../components/ui/button';
+import { Badge } from '../../components/ui/badge';
+import { Modal } from '../../components/ui/modal';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card';
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableHead,
+  TableRow,
+  TableCell,
+} from '../../components/ui/table';
 import { CorrectionRequest } from '@ems/shared';
 import { format } from 'date-fns';
 
@@ -58,130 +67,138 @@ export const AttendanceCorrectionsPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border">
         <div>
-          <h1 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
-            <AlertTriangle className="w-5 h-5 text-ems-500" />
-            <span>Attendance Duty Corrections</span>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground flex items-center gap-2">
+            <AlertTriangle className="w-5 h-5 text-primary" />
+            Attendance Duty Corrections
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-muted-foreground mt-0.5">
             Review personnel interval correction requests with full before-and-after audit preservation
           </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Badge variant="outline" className="font-mono text-xs">
+            {requests?.length || 0} REQUESTS
+          </Badge>
         </div>
       </div>
 
       {/* Filter Toolbar */}
-      <div className="bg-surface-dark border border-surface-border rounded-xl p-4 shadow-sm flex items-center gap-3">
-        <div className="flex items-center gap-1.5 text-xs text-slate-400 font-medium">
-          <Filter className="w-3.5 h-3.5" />
-          <span>Status Filter:</span>
-        </div>
+      <Card>
+        <CardContent className="p-3.5 sm:p-4 flex items-center gap-3">
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
+            <Filter className="w-3.5 h-3.5" />
+            <span>Status:</span>
+          </div>
 
-        <div className="flex rounded-lg bg-surface-card p-0.5 border border-surface-border text-xs">
-          {['pending', 'approved', 'rejected', 'all'].map((st) => (
-            <button
-              key={st}
-              onClick={() => setStatusFilter(st)}
-              className={`px-3 py-1 rounded-md font-medium capitalize transition-colors ${
-                statusFilter === st
-                  ? 'bg-ems-600 text-white font-semibold'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              {st}
-            </button>
-          ))}
-        </div>
-      </div>
+          <div className="inline-flex rounded-md border border-border p-0.5 bg-muted/40 text-xs">
+            {['pending', 'approved', 'rejected', 'all'].map((st) => (
+              <button
+                key={st}
+                onClick={() => setStatusFilter(st)}
+                className={`px-3 py-1 rounded text-xs font-medium capitalize transition-colors cursor-pointer ${
+                  statusFilter === st
+                    ? 'bg-card text-foreground font-semibold shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
 
-      {/* Correction Requests List */}
-      <div className="bg-surface-dark border border-surface-border rounded-xl shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="bg-surface-card border-b border-surface-border text-slate-400 uppercase font-mono tracking-wider">
-                <th className="py-3 px-4">Applicant</th>
-                <th className="py-3 px-4">Session ID</th>
-                <th className="py-3 px-4">Original Recorded Times</th>
-                <th className="py-3 px-4">Requested Shift Times</th>
-                <th className="py-3 px-4">Justification Reason</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-surface-border/50">
+      {/* Correction Requests Table */}
+      <Card>
+        <CardContent className="p-0">
+          <Table className="border-0 rounded-none">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-40">Applicant</TableHead>
+                <TableHead>Session ID</TableHead>
+                <TableHead>Original Recorded Times</TableHead>
+                <TableHead>Requested Shift Times</TableHead>
+                <TableHead>Justification Reason</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {isLoading ? (
-                <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-500">
+                <TableRow>
+                  <TableCell colSpan={7} className="py-10 text-center text-xs text-muted-foreground">
                     Loading correction requests...
-                  </td>
-                </tr>
-              ) : requests?.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-500">
+                  </TableCell>
+                </TableRow>
+              ) : !requests || requests.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={7} className="py-10 text-center text-xs text-muted-foreground">
                     No attendance correction requests matching filter.
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ) : (
-                requests?.map((req) => (
-                  <tr key={req.id} className="hover:bg-surface-hover/50 transition-colors">
-                    <td className="py-3 px-4 font-medium text-white">
+                requests.map((req) => (
+                  <TableRow key={req.id}>
+                    <TableCell className="font-medium text-xs text-foreground">
                       {req.requestedByName}
-                    </td>
-                    <td className="py-3 px-4 font-mono text-slate-400">
-                      {req.sessionId.substring(0, 10)}...
-                    </td>
-                    <td className="py-3 px-4 text-slate-400 font-mono">
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-muted-foreground">
+                      {req.sessionId.substring(0, 8)}...
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground font-mono">
                       <div>In: {format(new Date(req.originalClockInAt), 'MM/dd HH:mm')}</div>
                       <div>Out: {req.originalClockOutAt ? format(new Date(req.originalClockOutAt), 'MM/dd HH:mm') : '—'}</div>
-                    </td>
-                    <td className="py-3 px-4 font-mono text-emerald-400">
+                    </TableCell>
+                    <TableCell className="text-xs font-mono text-emerald-400 font-medium">
                       <div>In: {format(new Date(req.requestedClockInAt), 'MM/dd HH:mm')}</div>
                       <div>Out: {format(new Date(req.requestedClockOutAt), 'MM/dd HH:mm')}</div>
-                    </td>
-                    <td className="py-3 px-4 text-slate-300 max-w-xs truncate">
+                    </TableCell>
+                    <TableCell className="text-xs text-foreground max-w-xs truncate">
                       {req.reason}
-                    </td>
-                    <td className="py-3 px-4">
+                    </TableCell>
+                    <TableCell>
                       {req.status === 'approved' ? (
-                        <Badge variant="success">APPROVED</Badge>
+                        <Badge variant="success" className="text-[10px]">APPROVED</Badge>
                       ) : req.status === 'rejected' ? (
-                        <Badge variant="danger">REJECTED</Badge>
+                        <Badge variant="danger" className="text-[10px]">REJECTED</Badge>
                       ) : (
-                        <Badge variant="warning" dot>
+                        <Badge variant="warning" dot className="text-[10px]">
                           PENDING
                         </Badge>
                       )}
-                    </td>
-                    <td className="py-3 px-4 text-right">
+                    </TableCell>
+                    <TableCell className="text-right">
                       {req.status === 'pending' && (
-                        <div className="flex items-center justify-end gap-2">
+                        <div className="flex items-center justify-end gap-1.5">
                           <Button
-                            variant="primary"
+                            variant="default"
                             size="sm"
                             onClick={() => openReview(req, 'approved')}
-                            icon={<CheckCircle className="w-3.5 h-3.5" />}
+                            className="h-7 px-2.5 text-xs"
                           >
-                            Approve
+                            <CheckCircle className="w-3.5 h-3.5 mr-1" /> Approve
                           </Button>
                           <Button
-                            variant="outline"
+                            variant="destructive"
                             size="sm"
                             onClick={() => openReview(req, 'rejected')}
-                            icon={<XCircle className="w-3.5 h-3.5 text-rose-400" />}
+                            className="h-7 px-2.5 text-xs"
                           >
-                            Reject
+                            <XCircle className="w-3.5 h-3.5 mr-1" /> Reject
                           </Button>
                         </div>
                       )}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))
               )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
       {/* Review Modal */}
       <Modal
@@ -192,42 +209,42 @@ export const AttendanceCorrectionsPage: React.FC = () => {
       >
         <div className="space-y-4">
           {actionError && (
-            <div className="p-3 bg-rose-950/80 border border-rose-800 rounded-lg text-xs text-rose-300 flex items-center gap-2">
+            <div className="p-3 bg-destructive/15 border border-destructive/30 rounded-md text-xs text-destructive flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{actionError}</span>
             </div>
           )}
 
-          <div className="bg-surface-card p-3 rounded-lg text-xs space-y-1.5 border border-surface-border font-mono">
-            <div className="text-slate-400">
+          <div className="p-3 rounded-md bg-muted/40 border border-border text-xs space-y-1 font-mono">
+            <div className="text-muted-foreground">
               Requested: {selectedReq?.requestedClockInAt ? format(new Date(selectedReq.requestedClockInAt), 'yyyy-MM-dd HH:mm') : ''} →{' '}
               {selectedReq?.requestedClockOutAt ? format(new Date(selectedReq.requestedClockOutAt), 'yyyy-MM-dd HH:mm') : ''}
             </div>
-            <div className="text-slate-300 italic">
+            <div className="text-foreground italic">
               "{selectedReq?.reason}"
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">
-              Command Review Notes (Audit Trail)
+          <div className="space-y-1">
+            <label className="block text-xs font-medium text-foreground">
+              Command Review Notes (Audit Trail Justification)
             </label>
             <textarea
               rows={3}
               value={reviewNotes}
               onChange={(e) => setReviewNotes(e.target.value)}
               placeholder="e.g. Verified CAD incident report dispatch timestamps."
-              className="w-full px-3 py-2 bg-surface-card border border-surface-border rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-ems-500"
+              className="w-full px-3 py-2 bg-background/50 border border-input rounded-md text-xs text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-1 focus:ring-ring"
               required
             />
           </div>
 
-          <div className="flex justify-end gap-3 pt-2">
-            <Button variant="secondary" size="sm" onClick={() => setReviewModalOpen(false)}>
+          <div className="flex justify-end gap-2 pt-2 border-t border-border">
+            <Button variant="outline" size="sm" onClick={() => setReviewModalOpen(false)}>
               Cancel
             </Button>
             <Button
-              variant={decision === 'approved' ? 'primary' : 'danger'}
+              variant={decision === 'approved' ? 'default' : 'destructive'}
               size="sm"
               isLoading={reviewMutation.isPending}
               disabled={!reviewNotes.trim()}

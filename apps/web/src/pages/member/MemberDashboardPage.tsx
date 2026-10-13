@@ -10,41 +10,34 @@ import {
   Award,
   AlertCircle,
   CheckCircle2,
+  Timer,
+  Radio,
 } from 'lucide-react';
 import { api } from '../../api/client';
-import { Button } from '../../components/ui/Button';
-import { Badge } from '../../components/ui/Badge';
-import { StatCard } from '../../components/ui/StatCard';
-import { Modal } from '../../components/ui/Modal';
+import { Button } from '../../components/ui/button';
+import { Badge } from '../../components/ui/badge';
+import { StatCard } from '../../components/ui/stat-card';
+import { Modal } from '../../components/ui/modal';
+import { Input } from '../../components/ui/input';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card';
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableHead,
+  TableRow,
+  TableCell,
+} from '../../components/ui/table';
 import { AttendanceSession, MemberAttendanceStats } from '@ems/shared';
 import { format } from 'date-fns';
 
 export const MemberDashboardPage: React.FC = () => {
   const queryClient = useQueryClient();
-  const [digitalTime, setDigitalTime] = useState<string>('');
   const [elapsedTime, setElapsedTime] = useState<string>('00:00:00');
   const [clockInModalOpen, setClockInModalOpen] = useState(false);
   const [clockOutModalOpen, setClockOutModalOpen] = useState(false);
   const [notes, setNotes] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
-
-  // Digital Clock
-  useEffect(() => {
-    const update = () => {
-      const now = new Date();
-      setDigitalTime(
-        now.toLocaleTimeString('en-US', {
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-          hour12: false,
-        })
-      );
-    };
-    update();
-    const interval = setInterval(update, 1000);
-    return () => clearInterval(interval);
-  }, []);
 
   // Fetch Member Attendance & Active Session
   const { data: attendanceData, isLoading: loadingAttendance } = useQuery<{
@@ -129,103 +122,116 @@ export const MemberDashboardPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Top Banner & Status Card */}
-      <div className="bg-surface-dark border border-surface-border rounded-2xl p-6 sm:p-8 shadow-md">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                Operational Duty Status
-              </span>
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground flex items-center gap-2">
+            <Clock className="w-5 h-5 text-primary" />
+            Duty & Clock-In Dispatch
+          </h1>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Real-time shift tracking, active CAD attendance logger, and personal duty hours
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {isOnDuty ? (
+            <Badge variant="active" dot className="px-2.5 py-1">
+              STATUS: ACTIVE ON DUTY
+            </Badge>
+          ) : (
+            <Badge variant="neutral" dot className="px-2.5 py-1">
+              STATUS: OFF DUTY (STANDBY)
+            </Badge>
+          )}
+        </div>
+      </div>
+
+      {/* Primary Operational Console Card */}
+      <Card className="border-border">
+        <CardContent className="p-5 sm:p-6">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                  Live Dispatch Session
+                </span>
+                {isOnDuty ? (
+                  <Badge variant="active" dot>
+                    ACTIVE SHIFT
+                  </Badge>
+                ) : (
+                  <Badge variant="neutral">OFFLINE</Badge>
+                )}
+              </div>
+
               {isOnDuty ? (
-                <Badge variant="active" dot>
-                  ON DUTY
-                </Badge>
+                <div className="space-y-1">
+                  <div className="text-3xl sm:text-4xl font-bold font-mono tracking-tight text-foreground flex items-baseline gap-3">
+                    <span className="text-emerald-400">{elapsedTime}</span>
+                    <span className="text-xs font-mono text-muted-foreground uppercase font-normal">ELAPSED TIME</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Clocked in at{' '}
+                    <span className="font-mono text-foreground font-medium">
+                      {format(new Date(activeSession.clockInAt), 'HH:mm:ss')}
+                    </span>{' '}
+                    on {format(new Date(activeSession.clockInAt), 'dd MMM yyyy')}
+                  </p>
+                </div>
               ) : (
-                <Badge variant="neutral">OFF DUTY</Badge>
+                <div className="space-y-1">
+                  <div className="text-2xl sm:text-3xl font-semibold font-mono tracking-tight text-muted-foreground">
+                    00:00:00
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Ready for duty deployment. Log in to initiate verified shift recording.
+                  </p>
+                </div>
               )}
             </div>
 
-            {/* Large Digital Clock */}
-            <div className="flex items-baseline gap-4">
-              <div className="text-4xl sm:text-5xl font-extrabold tracking-tight text-white font-mono">
-                {digitalTime || '--:--:--'}
-              </div>
-              <span className="text-xs font-mono text-slate-400 font-medium">LOCAL TIME</span>
-            </div>
-
-            {isOnDuty && (
-              <p className="text-xs text-slate-300">
-                Session started at{' '}
-                <span className="font-mono text-emerald-400 font-semibold">
-                  {format(new Date(activeSession.clockInAt), 'HH:mm:ss (dd MMM)')}
-                </span>
-              </p>
-            )}
-          </div>
-
-          {/* Action Zone */}
-          <div className="flex flex-col sm:flex-row items-center gap-4 bg-surface-card border border-surface-border p-4 rounded-xl">
-            {isOnDuty ? (
-              <>
-                <div className="text-center sm:text-right">
-                  <div className="text-[11px] font-semibold text-slate-400 uppercase">
-                    Active Duty Elapsed
-                  </div>
-                  <div className="text-2xl font-bold font-mono text-emerald-400">
-                    {elapsedTime}
-                  </div>
-                </div>
-
+            {/* Action Trigger */}
+            <div className="shrink-0 flex items-center">
+              {isOnDuty ? (
                 <Button
                   onClick={() => {
                     setActionError(null);
                     setClockOutModalOpen(true);
                   }}
-                  variant="danger"
-                  size="lg"
-                  icon={<StopCircle className="w-5 h-5" />}
-                  className="w-full sm:w-auto font-semibold px-6"
+                  variant="destructive"
+                  size="default"
+                  icon={<StopCircle className="w-4 h-4" />}
+                  className="w-full sm:w-auto font-medium px-5"
                 >
-                  Clock Out
+                  Clock Out from Duty
                 </Button>
-              </>
-            ) : (
-              <>
-                <div className="text-center sm:text-right hidden sm:block">
-                  <div className="text-[11px] font-semibold text-slate-400 uppercase">
-                    Ready For Dispatch
-                  </div>
-                  <div className="text-xs text-slate-300">
-                    Press Clock In to log shift
-                  </div>
-                </div>
-
+              ) : (
                 <Button
                   onClick={() => {
                     setActionError(null);
                     setClockInModalOpen(true);
                   }}
-                  variant="primary"
-                  size="lg"
-                  icon={<PlayCircle className="w-5 h-5" />}
-                  className="w-full sm:w-auto font-semibold px-6"
+                  variant="default"
+                  size="default"
+                  icon={<PlayCircle className="w-4 h-4" />}
+                  className="w-full sm:w-auto font-medium px-5"
                 >
                   Clock In for Duty
                 </Button>
-              </>
-            )}
+              )}
+            </div>
           </div>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
 
       {/* Summary Duty Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <StatCard
           title="Today's Hours"
           value={formatHours(summary?.todayMinutes)}
           subtitle="Midnight split allocated today"
-          icon={<Clock className="w-4 h-4" />}
+          icon={<Clock className="w-3.5 h-3.5" />}
           variant="default"
         />
 
@@ -233,7 +239,7 @@ export const MemberDashboardPage: React.FC = () => {
           title="Current Week"
           value={formatHours(summary?.currentWeekMinutes)}
           subtitle="Monday 00:00 to current"
-          icon={<Calendar className="w-4 h-4" />}
+          icon={<Calendar className="w-3.5 h-3.5" />}
           variant="success"
         />
 
@@ -241,7 +247,7 @@ export const MemberDashboardPage: React.FC = () => {
           title="Previous Week"
           value={formatHours(summary?.previousWeekMinutes)}
           subtitle="Full 7-day reporting cycle"
-          icon={<TrendingUp className="w-4 h-4" />}
+          icon={<TrendingUp className="w-3.5 h-3.5" />}
           variant="default"
         />
 
@@ -249,71 +255,74 @@ export const MemberDashboardPage: React.FC = () => {
           title="Career Lifetime"
           value={formatHours(summary?.lifetimeCompletedMinutes)}
           subtitle={`${summary?.completedSessionsCount || 0} completed shifts`}
-          icon={<Award className="w-4 h-4" />}
+          icon={<Award className="w-3.5 h-3.5" />}
           variant="default"
         />
       </div>
 
       {/* Recent Duty Shifts Table */}
-      <div className="bg-surface-dark border border-surface-border rounded-xl p-5 shadow-sm">
-        <div className="flex items-center justify-between pb-4 border-b border-surface-border">
-          <div className="flex items-center gap-2">
-            <History className="w-4 h-4 text-slate-400" />
-            <h2 className="text-sm font-semibold text-white uppercase tracking-wider">
+      <Card>
+        <CardHeader className="py-4 px-5 border-b border-border/60 flex flex-row items-center justify-between space-y-0">
+          <div>
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <History className="w-4 h-4 text-muted-foreground" />
               Recent Duty Shifts
-            </h2>
+            </CardTitle>
+            <CardDescription className="text-xs text-muted-foreground mt-0.5">
+              Showing recent attendance logs for your active account
+            </CardDescription>
           </div>
-          <span className="text-xs text-slate-400">
-            Showing last {attendanceData?.recentSessions?.length || 0} sessions
+          <span className="text-xs font-mono text-muted-foreground">
+            {attendanceData?.recentSessions?.length || 0} RECORDS
           </span>
-        </div>
+        </CardHeader>
 
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-surface-border text-slate-400 uppercase font-mono tracking-wider">
-                <th className="py-2.5 px-3">Session ID</th>
-                <th className="py-2.5 px-3">Shift Date</th>
-                <th className="py-2.5 px-3">Clock-In</th>
-                <th className="py-2.5 px-3">Clock-Out</th>
-                <th className="py-2.5 px-3">Duration</th>
-                <th className="py-2.5 px-3">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-surface-border/50">
+        <CardContent className="p-0">
+          <Table className="border-0 rounded-none">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-32">Session ID</TableHead>
+                <TableHead>Shift Date</TableHead>
+                <TableHead>Clock In</TableHead>
+                <TableHead>Clock Out</TableHead>
+                <TableHead>Duration</TableHead>
+                <TableHead className="text-right">Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {loadingAttendance ? (
-                <tr>
-                  <td colSpan={6} className="py-8 text-center text-slate-500">
+                <TableRow>
+                  <TableCell colSpan={6} className="py-8 text-center text-xs text-muted-foreground">
                     Loading shift records...
-                  </td>
-                </tr>
-              ) : attendanceData?.recentSessions?.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-8 text-center text-slate-500">
+                  </TableCell>
+                </TableRow>
+              ) : !attendanceData?.recentSessions || attendanceData.recentSessions.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="py-8 text-center text-xs text-muted-foreground">
                     No recorded duty sessions found. Clock in to begin logging hours.
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ) : (
-                attendanceData?.recentSessions?.map((session) => (
-                  <tr key={session.id} className="hover:bg-surface-hover/50 transition-colors">
-                    <td className="py-3 px-3 font-mono text-slate-400">
-                      {session.id.substring(0, 10)}...
-                    </td>
-                    <td className="py-3 px-3 text-slate-200">
+                attendanceData.recentSessions.map((session) => (
+                  <TableRow key={session.id}>
+                    <TableCell className="font-mono text-xs text-muted-foreground">
+                      {session.id.substring(0, 8)}...
+                    </TableCell>
+                    <TableCell className="text-xs text-foreground font-medium">
                       {format(new Date(session.clockInAt), 'yyyy-MM-dd')}
-                    </td>
-                    <td className="py-3 px-3 text-slate-300 font-mono">
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground font-mono">
                       {format(new Date(session.clockInAt), 'HH:mm:ss')}
-                    </td>
-                    <td className="py-3 px-3 text-slate-300 font-mono">
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground font-mono">
                       {session.clockOutAt ? format(new Date(session.clockOutAt), 'HH:mm:ss') : '—'}
-                    </td>
-                    <td className="py-3 px-3 font-mono font-medium text-slate-200">
+                    </TableCell>
+                    <TableCell className="text-xs font-mono font-medium text-foreground">
                       {session.durationSeconds
                         ? `${(session.durationSeconds / 3600).toFixed(2)}h (${Math.floor(session.durationSeconds / 60)}m)`
                         : 'In Progress'}
-                    </td>
-                    <td className="py-3 px-3">
+                    </TableCell>
+                    <TableCell className="text-right">
                       {session.status === 'in_progress' ? (
                         <Badge variant="active" dot>
                           IN PROGRESS
@@ -321,14 +330,14 @@ export const MemberDashboardPage: React.FC = () => {
                       ) : (
                         <Badge variant="neutral">COMPLETED</Badge>
                       )}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))
               )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
       {/* Clock In Confirmation Modal */}
       <Modal
@@ -339,31 +348,30 @@ export const MemberDashboardPage: React.FC = () => {
       >
         <div className="space-y-4">
           {actionError && (
-            <div className="p-3 bg-rose-950/80 border border-rose-800 rounded-lg text-xs text-rose-300 flex items-center gap-2">
+            <div className="p-3 bg-destructive/15 border border-destructive/30 rounded-md text-xs text-destructive flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{actionError}</span>
             </div>
           )}
 
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-foreground">
               Optional Shift Notes (Unit, callsign, or partner)
             </label>
-            <input
+            <Input
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="e.g. Unit Rescue-1 with Medic Davis"
-              className="w-full px-3 py-2 bg-surface-card border border-surface-border rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-ems-500"
             />
           </div>
 
-          <div className="flex justify-end gap-3 pt-2">
-            <Button variant="secondary" size="sm" onClick={() => setClockInModalOpen(false)}>
+          <div className="flex justify-end gap-2 pt-2 border-t border-border">
+            <Button variant="outline" size="sm" onClick={() => setClockInModalOpen(false)}>
               Cancel
             </Button>
             <Button
-              variant="primary"
+              variant="default"
               size="sm"
               isLoading={clockInMutation.isPending}
               onClick={() => clockInMutation.mutate(notes)}
@@ -384,36 +392,35 @@ export const MemberDashboardPage: React.FC = () => {
       >
         <div className="space-y-4">
           {actionError && (
-            <div className="p-3 bg-rose-950/80 border border-rose-800 rounded-lg text-xs text-rose-300 flex items-center gap-2">
+            <div className="p-3 bg-destructive/15 border border-destructive/30 rounded-md text-xs text-destructive flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{actionError}</span>
             </div>
           )}
 
-          <div className="bg-surface-card p-3 rounded-lg text-xs text-slate-300">
-            <span>Current shift duration: </span>
-            <span className="font-mono font-bold text-emerald-400">{elapsedTime}</span>
+          <div className="p-3 rounded-md bg-muted/50 border border-border text-xs text-foreground flex items-center justify-between">
+            <span className="text-muted-foreground">Current session elapsed:</span>
+            <span className="font-mono font-semibold text-emerald-400">{elapsedTime}</span>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">
-              Optional Handover / Shift Wrap-Up Notes
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-foreground">
+              Optional Shift Wrap-Up Notes
             </label>
-            <input
+            <Input
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g. Shift handover completed to squad B"
-              className="w-full px-3 py-2 bg-surface-card border border-surface-border rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-ems-500"
+              placeholder="e.g. Shift handover completed to Squad B"
             />
           </div>
 
-          <div className="flex justify-end gap-3 pt-2">
-            <Button variant="secondary" size="sm" onClick={() => setClockOutModalOpen(false)}>
+          <div className="flex justify-end gap-2 pt-2 border-t border-border">
+            <Button variant="outline" size="sm" onClick={() => setClockOutModalOpen(false)}>
               Cancel
             </Button>
             <Button
-              variant="danger"
+              variant="destructive"
               size="sm"
               isLoading={clockOutMutation.isPending}
               onClick={() => clockOutMutation.mutate(notes)}

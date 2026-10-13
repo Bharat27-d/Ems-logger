@@ -11,10 +11,21 @@ import {
   Activity,
   CheckCircle2,
   Radio,
+  ChevronRight,
 } from 'lucide-react';
 import { api } from '../../api/client';
-import { StatCard } from '../../components/ui/StatCard';
-import { Badge } from '../../components/ui/Badge';
+import { StatCard } from '../../components/ui/stat-card';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card';
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableHead,
+  TableRow,
+  TableCell,
+} from '../../components/ui/table';
 import { DepartmentDutySummary, AttendanceSession, DailyDutyAllocation } from '@ems/shared';
 import { format } from 'date-fns';
 import {
@@ -29,7 +40,7 @@ import {
 
 export const AdminDashboardPage: React.FC = () => {
   // Department Operational Summary
-  const { data: summary, isLoading: loadingSummary } = useQuery<DepartmentDutySummary>({
+  const { data: summary } = useQuery<DepartmentDutySummary>({
     queryKey: ['department-summary'],
     queryFn: () => api.get('/reports/summary'),
     refetchInterval: 15000,
@@ -69,28 +80,27 @@ export const AdminDashboardPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border">
         <div>
-          <h1 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
-            <Activity className="w-5 h-5 text-ems-500" />
-            <span>Administrative Command Operations</span>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground flex items-center gap-2">
+            <Activity className="w-5 h-5 text-primary" />
+            Administrative Command Operations
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Real-time department duty tracking, active responders, and compliance monitoring
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Real-time department duty tracking, active responders, and operational compliance
           </p>
         </div>
 
         <div className="flex items-center gap-2.5">
-          <Badge variant="active" dot className="px-3 py-1 text-xs">
+          <Badge variant="active" dot className="px-2.5 py-1 text-xs">
             {activeSessions.length} MEMBERS ON DUTY
           </Badge>
-          <Link
-            to="/admin/duty-board"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-ems-600 hover:bg-ems-500 text-white text-xs font-semibold shadow-sm transition-all"
-          >
-            <Radio className="w-3.5 h-3.5" />
-            <span>Duty Board</span>
-          </Link>
+          <Button asChild variant="default" size="sm">
+            <Link to="/admin/duty-board">
+              <Radio className="w-3.5 h-3.5 mr-1" />
+              <span>Live Duty Board</span>
+            </Link>
+          </Button>
         </div>
       </div>
 
@@ -99,14 +109,14 @@ export const AdminDashboardPage: React.FC = () => {
         <StatCard
           title="Approved Personnel"
           value={summary?.totalApprovedMembers || 0}
-          icon={<Users className="w-4 h-4" />}
+          icon={<Users className="w-3.5 h-3.5" />}
           subtitle="Cleared responders"
         />
 
         <StatCard
           title="Active On Duty"
           value={summary?.activeDutyMembersCount || 0}
-          icon={<Clock className="w-4 h-4" />}
+          icon={<Clock className="w-3.5 h-3.5" />}
           variant="success"
           subtitle="Currently clocked in"
         />
@@ -114,7 +124,7 @@ export const AdminDashboardPage: React.FC = () => {
         <StatCard
           title="Pending Requests"
           value={summary?.pendingRequestsCount || 0}
-          icon={<UserCheck className="w-4 h-4" />}
+          icon={<UserCheck className="w-3.5 h-3.5" />}
           variant={summary?.pendingRequestsCount ? 'warning' : 'default'}
           subtitle="Awaiting vetting"
         />
@@ -122,14 +132,14 @@ export const AdminDashboardPage: React.FC = () => {
         <StatCard
           title="Completed Today"
           value={summary?.completedSessionsToday || 0}
-          icon={<CheckCircle2 className="w-4 h-4" />}
+          icon={<CheckCircle2 className="w-3.5 h-3.5" />}
           subtitle="Shifts ended today"
         />
 
         <StatCard
           title="Hours This Week"
           value={`${summary?.departmentHoursThisWeek || 0}h`}
-          icon={<Calendar className="w-4 h-4" />}
+          icon={<Calendar className="w-3.5 h-3.5" />}
           variant="success"
           subtitle="Dept total Monday-now"
         />
@@ -137,7 +147,7 @@ export const AdminDashboardPage: React.FC = () => {
         <StatCard
           title="Open Anomalies"
           value={summary?.openAnomaliesCount || 0}
-          icon={<AlertTriangle className="w-4 h-4" />}
+          icon={<AlertTriangle className="w-3.5 h-3.5" />}
           variant={summary?.openAnomaliesCount ? 'danger' : 'default'}
           subtitle="Shifts >16h threshold"
         />
@@ -146,37 +156,38 @@ export const AdminDashboardPage: React.FC = () => {
       {/* Live Active Duty Board & Duty Trend Chart */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Active Duty Board (2 columns on lg) */}
-        <div className="lg:col-span-2 bg-surface-dark border border-surface-border rounded-xl p-5 shadow-sm">
-          <div className="flex items-center justify-between pb-4 border-b border-surface-border">
-            <div className="flex items-center gap-2">
-              <Activity className="w-4 h-4 text-emerald-400" />
-              <h2 className="text-sm font-semibold text-white uppercase tracking-wider">
-                Live Active Duty Board
-              </h2>
+        <Card className="lg:col-span-2">
+          <CardHeader className="py-3.5 px-5 border-b border-border/60 flex flex-row items-center justify-between space-y-0">
+            <div>
+              <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                Live Active Responders
+              </CardTitle>
+              <CardDescription className="text-xs text-muted-foreground mt-0.5">
+                Personnel actively deployed and logging hours
+              </CardDescription>
             </div>
-            <span className="text-xs text-slate-400">
-              Refreshes every 10s
-            </span>
-          </div>
+            <span className="text-[11px] font-mono text-muted-foreground">POLLING: 10s</span>
+          </CardHeader>
 
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-surface-border text-slate-400 uppercase font-mono tracking-wider">
-                  <th className="py-2.5 px-3">Responder</th>
-                  <th className="py-2.5 px-3">EMS ID</th>
-                  <th className="py-2.5 px-3">Duty Start Time</th>
-                  <th className="py-2.5 px-3">Elapsed Shift</th>
-                  <th className="py-2.5 px-3">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-border/50">
+          <CardContent className="p-0">
+            <Table className="border-0 rounded-none">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-48">Responder</TableHead>
+                  <TableHead>EMS ID</TableHead>
+                  <TableHead>Duty Start</TableHead>
+                  <TableHead>Elapsed Shift</TableHead>
+                  <TableHead className="text-right">Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {activeSessions.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="py-8 text-center text-slate-500">
+                  <TableRow>
+                    <TableCell colSpan={5} className="py-10 text-center text-xs text-muted-foreground">
                       No personnel currently on duty.
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ) : (
                   activeSessions.map((s) => {
                     const startMs = new Date(s.clockInAt).getTime();
@@ -185,71 +196,75 @@ export const AdminDashboardPage: React.FC = () => {
                     const mins = Math.floor((elapsedSecs % 3600) / 60);
 
                     return (
-                      <tr key={s.id} className="hover:bg-surface-hover/50">
-                        <td className="py-3 px-3 font-medium text-white">
+                      <TableRow key={s.id}>
+                        <TableCell className="font-medium text-xs text-foreground">
                           {s.displayNameSnapshot}
-                        </td>
-                        <td className="py-3 px-3 font-mono text-ems-400">
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
                           {s.emsIdSnapshot || 'N/A'}
-                        </td>
-                        <td className="py-3 px-3 font-mono text-slate-300">
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
                           {format(new Date(s.clockInAt), 'HH:mm:ss')}
-                        </td>
-                        <td className="py-3 px-3 font-mono text-emerald-400 font-semibold">
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-emerald-400 font-medium">
                           {hours}h {mins}m
-                        </td>
-                        <td className="py-3 px-3">
-                          <Badge variant="active" dot>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Badge variant="active" dot className="text-[10px]">
                             ON DUTY
                           </Badge>
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     );
                   })
                 )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
 
         {/* Daily Duty Hours Visualization */}
-        <div className="bg-surface-dark border border-surface-border rounded-xl p-5 shadow-sm flex flex-col">
-          <div className="flex items-center justify-between pb-4 border-b border-surface-border mb-4">
-            <div className="flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-ems-400" />
-              <h2 className="text-sm font-semibold text-white uppercase tracking-wider">
+        <Card className="flex flex-col">
+          <CardHeader className="py-3.5 px-5 border-b border-border/60 flex flex-row items-center justify-between space-y-0">
+            <div>
+              <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                <TrendingUp className="w-4 h-4 text-primary" />
                 Daily Duty Hours
-              </h2>
+              </CardTitle>
+              <CardDescription className="text-xs text-muted-foreground mt-0.5">
+                Last 7 days department allocation
+              </CardDescription>
             </div>
-            <span className="text-[11px] text-slate-400">Last 7 Days</span>
-          </div>
+            <span className="text-[11px] font-mono text-muted-foreground">7 DAYS</span>
+          </CardHeader>
 
-          <div className="flex-1 min-h-[220px]">
+          <CardContent className="p-4 flex-1 flex flex-col justify-center">
             {chartData.length === 0 ? (
-              <div className="h-full flex items-center justify-center text-xs text-slate-500">
+              <div className="h-48 flex items-center justify-center text-xs text-muted-foreground">
                 Collecting duty session trends...
               </div>
             ) : (
-              <ResponsiveContainer width="100%" height={220}>
+              <ResponsiveContainer width="100%" height={210}>
                 <BarChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1F2937" vertical={false} />
-                  <XAxis dataKey="date" stroke="#64748B" fontSize={11} tickLine={false} />
-                  <YAxis stroke="#64748B" fontSize={11} tickLine={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
+                  <XAxis dataKey="date" stroke="#64748b" fontSize={11} tickLine={false} />
+                  <YAxis stroke="#64748b" fontSize={11} tickLine={false} />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: '#111827',
-                      borderColor: '#374151',
-                      borderRadius: '8px',
+                      backgroundColor: '#0e1526',
+                      borderColor: '#1e293b',
+                      borderRadius: '6px',
                       fontSize: '12px',
+                      color: '#f8fafc',
                     }}
                     formatter={(val: any) => [`${val} hours`, 'Duty Time']}
                   />
-                  <Bar dataKey="hours" fill="#DC2626" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="hours" fill="#dc2626" radius={[3, 3, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             )}
-          </div>
-        </div>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

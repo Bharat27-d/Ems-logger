@@ -8,18 +8,28 @@ import {
   AlertTriangle,
   CheckCircle,
   FileText,
+  User,
 } from 'lucide-react';
 import { api } from '../../api/client';
 import { useAuth } from '../../contexts/AuthContext';
-import { Badge } from '../../components/ui/Badge';
-import { StatCard } from '../../components/ui/StatCard';
+import { Badge } from '../../components/ui/badge';
+import { StatCard } from '../../components/ui/stat-card';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card';
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableHead,
+  TableRow,
+  TableCell,
+} from '../../components/ui/table';
 import { MemberAttendanceStats, CorrectionRequest } from '@ems/shared';
 import { format } from 'date-fns';
 
 export const MemberProfilePage: React.FC = () => {
   const { user } = useAuth();
 
-  const { data: summary, isLoading: loadingSummary } = useQuery<MemberAttendanceStats>({
+  const { data: summary } = useQuery<MemberAttendanceStats>({
     queryKey: ['my-attendance-summary'],
     queryFn: () => api.get('/attendance/me/summary'),
   });
@@ -36,77 +46,98 @@ export const MemberProfilePage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Profile Header Card */}
-      <div className="bg-surface-dark border border-surface-border rounded-2xl p-6 sm:p-8 shadow-sm">
-        <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
-          {user?.discordAvatarUrl ? (
-            <img
-              src={user.discordAvatarUrl}
-              alt={user.displayName}
-              className="w-20 h-20 rounded-2xl border-2 border-surface-border object-cover shadow-lg"
-            />
-          ) : (
-            <div className="w-20 h-20 rounded-2xl bg-ems-950 border-2 border-ems-800 flex items-center justify-center font-bold text-2xl text-ems-400">
-              {user?.displayName?.substring(0, 2).toUpperCase() || 'EM'}
-            </div>
-          )}
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground flex items-center gap-2">
+            <User className="w-5 h-5 text-primary" />
+            Member Profile & Clearance
+          </h1>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Personal officer credentials, assigned departmental roles, and operational duty analytics
+          </p>
+        </div>
 
-          <div className="flex-1 text-center sm:text-left space-y-2">
-            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
-              <h1 className="text-2xl font-bold text-white tracking-tight">
-                {user?.displayName}
-              </h1>
-              <Badge variant="success" dot>
-                {user?.accountStatus?.toUpperCase() || 'APPROVED'}
-              </Badge>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4 text-xs font-mono text-slate-400">
-              <div>
-                EMS ID: <span className="text-ems-400 font-bold">{user?.emsId || 'PENDING'}</span>
-              </div>
-              <div>•</div>
-              <div>
-                Discord: <span className="text-slate-200">@{user?.discordUsername}</span>
-              </div>
-              <div>•</div>
-              <div>
-                UID: <span className="text-slate-500">{user?.uid}</span>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
-              {user?.roleIds?.map((roleId) => (
-                <span
-                  key={roleId}
-                  className="px-2.5 py-0.5 rounded-md bg-surface-card border border-surface-border text-xs text-slate-300 font-medium"
-                >
-                  {roleId.replace('role_', '').replace(/_/g, ' ').toUpperCase()}
-                </span>
-              ))}
-            </div>
-          </div>
+        <div className="flex items-center gap-2">
+          <Badge variant="outline" className="font-mono text-xs">
+            {user?.emsId || 'PENDING ID'}
+          </Badge>
         </div>
       </div>
 
+      {/* Profile Header Card */}
+      <Card>
+        <CardContent className="p-5 sm:p-6">
+          <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
+            {user?.discordAvatarUrl ? (
+              <img
+                src={user.discordAvatarUrl}
+                alt={user.displayName}
+                className="w-16 h-16 rounded-lg border border-border object-cover shadow-xs"
+              />
+            ) : (
+              <div className="w-16 h-16 rounded-lg bg-secondary border border-border flex items-center justify-center font-bold text-xl text-foreground">
+                {user?.displayName?.substring(0, 2).toUpperCase() || 'EM'}
+              </div>
+            )}
+
+            <div className="flex-1 text-center sm:text-left space-y-2">
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                <h2 className="text-lg font-semibold text-foreground tracking-tight">
+                  {user?.displayName}
+                </h2>
+                <Badge variant="success" dot>
+                  {user?.accountStatus?.toUpperCase() || 'APPROVED'}
+                </Badge>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3 text-xs font-mono text-muted-foreground">
+                <div>
+                  EMS ID: <span className="text-foreground font-semibold">{user?.emsId || 'PENDING'}</span>
+                </div>
+                <div>•</div>
+                <div>
+                  Discord: <span className="text-foreground font-medium">@{user?.discordUsername}</span>
+                </div>
+                <div>•</div>
+                <div className="truncate max-w-[200px]">
+                  UID: <span className="text-muted-foreground">{user?.uid}</span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 pt-1">
+                {user?.roleIds?.map((roleId) => (
+                  <span
+                    key={roleId}
+                    className="px-2 py-0.5 rounded-md bg-secondary text-secondary-foreground border border-border text-[11px] font-medium"
+                  >
+                    {roleId.replace('role_', '').replace(/_/g, ' ').toUpperCase()}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Operational Metrics Breakdown */}
       <div>
-        <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">
+        <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-2.5">
           Authoritative Duty Breakdown
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
           <StatCard
             title="Today's Active Allocation"
             value={formatHours(summary?.todayMinutes)}
             subtitle="Current calendar day overlap"
-            icon={<Clock className="w-4 h-4" />}
+            icon={<Clock className="w-3.5 h-3.5" />}
           />
 
           <StatCard
             title="Current Reporting Week"
             value={formatHours(summary?.currentWeekMinutes)}
             subtitle="Monday 00:00 to current"
-            icon={<Calendar className="w-4 h-4" />}
+            icon={<Calendar className="w-3.5 h-3.5" />}
             variant="success"
           />
 
@@ -114,96 +145,99 @@ export const MemberProfilePage: React.FC = () => {
             title="Previous Reporting Week"
             value={formatHours(summary?.previousWeekMinutes)}
             subtitle="Previous 7-day reporting cycle"
-            icon={<Calendar className="w-4 h-4" />}
+            icon={<Calendar className="w-3.5 h-3.5" />}
           />
 
           <StatCard
             title="Rolling 7 Days"
             value={formatHours(summary?.last7DaysMinutes)}
             subtitle="Last 168 hours total"
-            icon={<Clock className="w-4 h-4" />}
+            icon={<Clock className="w-3.5 h-3.5" />}
           />
 
           <StatCard
             title="Rolling 14 Days"
             value={formatHours(summary?.last14DaysMinutes)}
             subtitle="Bi-weekly operational period"
-            icon={<Clock className="w-4 h-4" />}
+            icon={<Clock className="w-3.5 h-3.5" />}
           />
 
           <StatCard
             title="Career Lifetime Hours"
             value={formatHours(summary?.lifetimeCompletedMinutes)}
             subtitle={`${summary?.completedSessionsCount || 0} finalized duty sessions`}
-            icon={<Award className="w-4 h-4" />}
+            icon={<Award className="w-3.5 h-3.5" />}
           />
         </div>
       </div>
 
       {/* Personal Correction Requests Log */}
-      <div className="bg-surface-dark border border-surface-border rounded-xl p-5 shadow-sm">
-        <div className="flex items-center justify-between pb-4 border-b border-surface-border">
-          <div className="flex items-center gap-2">
-            <FileText className="w-4 h-4 text-slate-400" />
-            <h3 className="text-sm font-semibold text-white uppercase tracking-wider">
+      <Card>
+        <CardHeader className="py-3.5 px-5 border-b border-border/60 flex flex-row items-center justify-between space-y-0">
+          <div>
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <FileText className="w-4 h-4 text-muted-foreground" />
               Submitted Shift Correction Requests
-            </h3>
+            </CardTitle>
+            <CardDescription className="text-xs text-muted-foreground mt-0.5">
+              History of manual adjustment requests submitted for supervisor audit
+            </CardDescription>
           </div>
-          <span className="text-xs text-slate-400">
-            {corrections?.length || 0} total requests
+          <span className="text-xs font-mono text-muted-foreground">
+            {corrections?.length || 0} REQUESTS
           </span>
-        </div>
+        </CardHeader>
 
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-surface-border text-slate-400 uppercase font-mono tracking-wider">
-                <th className="py-2.5 px-3">Session ID</th>
-                <th className="py-2.5 px-3">Proposed Interval</th>
-                <th className="py-2.5 px-3">Justification Reason</th>
-                <th className="py-2.5 px-3">Status</th>
-                <th className="py-2.5 px-3">Reviewed By</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-surface-border/50">
-              {corrections?.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-8 text-center text-slate-500">
+        <CardContent className="p-0">
+          <Table className="border-0 rounded-none">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-32">Session ID</TableHead>
+                <TableHead>Proposed Interval</TableHead>
+                <TableHead>Justification Reason</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Reviewed By</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {!corrections || corrections.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={5} className="py-8 text-center text-xs text-muted-foreground">
                     No correction requests submitted.
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ) : (
-                corrections?.map((req) => (
-                  <tr key={req.id} className="hover:bg-surface-hover/50">
-                    <td className="py-3 px-3 font-mono text-slate-400">
+                corrections.map((req) => (
+                  <TableRow key={req.id}>
+                    <TableCell className="font-mono text-xs text-muted-foreground">
                       {req.sessionId.substring(0, 10)}...
-                    </td>
-                    <td className="py-3 px-3 font-mono text-slate-300">
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-foreground">
                       {format(new Date(req.requestedClockInAt), 'MM/dd HH:mm')} →{' '}
                       {format(new Date(req.requestedClockOutAt), 'MM/dd HH:mm')}
-                    </td>
-                    <td className="py-3 px-3 text-slate-300 max-w-xs truncate">
+                    </TableCell>
+                    <TableCell className="text-xs text-foreground max-w-xs truncate">
                       {req.reason}
-                    </td>
-                    <td className="py-3 px-3">
+                    </TableCell>
+                    <TableCell>
                       {req.status === 'approved' ? (
-                        <Badge variant="success">APPROVED</Badge>
+                        <Badge variant="success" className="text-[10px]">APPROVED</Badge>
                       ) : req.status === 'rejected' ? (
-                        <Badge variant="danger">REJECTED</Badge>
+                        <Badge variant="danger" className="text-[10px]">REJECTED</Badge>
                       ) : (
-                        <Badge variant="warning">PENDING</Badge>
+                        <Badge variant="warning" className="text-[10px]">PENDING</Badge>
                       )}
-                    </td>
-                    <td className="py-3 px-3 text-slate-400">
+                    </TableCell>
+                    <TableCell className="text-right text-xs text-muted-foreground">
                       {req.reviewedByName || 'Awaiting Review'}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))
               )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
     </div>
   );
 };

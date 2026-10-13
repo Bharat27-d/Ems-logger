@@ -10,9 +10,18 @@ import {
   FileSpreadsheet,
 } from 'lucide-react';
 import { api } from '../../api/client';
-import { Badge } from '../../components/ui/Badge';
-import { Modal } from '../../components/ui/Modal';
-import { Button } from '../../components/ui/Button';
+import { Badge } from '../../components/ui/badge';
+import { Modal } from '../../components/ui/modal';
+import { Button } from '../../components/ui/button';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card';
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableHead,
+  TableRow,
+  TableCell,
+} from '../../components/ui/table';
 import { AuditLog } from '@ems/shared';
 import { format } from 'date-fns';
 
@@ -34,158 +43,167 @@ export const AuditLogsPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border">
         <div>
-          <h1 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
-            <History className="w-5 h-5 text-ems-500" />
-            <span>Operational Audit Trail</span>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground flex items-center gap-2">
+            <History className="w-5 h-5 text-primary" />
+            Operational Audit Trail
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-muted-foreground mt-0.5">
             Append-only, immutable ledger of all administrative decisions, attendance changes, and role modifications
           </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Badge variant="outline" className="font-mono text-xs">
+            {logs?.length || 0} AUDIT ENTRIES
+          </Badge>
         </div>
       </div>
 
       {/* Filter Toolbar */}
-      <div className="bg-surface-dark border border-surface-border rounded-xl p-4 shadow-sm flex items-center gap-3">
-        <div className="flex items-center gap-1.5 text-xs text-slate-400 font-medium">
-          <Filter className="w-3.5 h-3.5" />
-          <span>Target Category:</span>
-        </div>
+      <Card>
+        <CardContent className="p-3.5 sm:p-4 flex items-center gap-3">
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
+            <Filter className="w-3.5 h-3.5" />
+            <span>Target Category:</span>
+          </div>
 
-        <select
-          value={targetTypeFilter}
-          onChange={(e) => setTargetTypeFilter(e.target.value)}
-          className="px-3 py-1.5 bg-surface-card border border-surface-border rounded-lg text-xs text-white focus:outline-none focus:border-ems-500"
-        >
-          <option value="">All Categories</option>
-          <option value="session">Duty Sessions</option>
-          <option value="user">Member Accounts</option>
-          <option value="account_request">Account Onboarding</option>
-          <option value="correction">Shift Corrections</option>
-          <option value="role">Roles & Permissions</option>
-          <option value="export">Report Exports</option>
-          <option value="setting">System Settings</option>
-        </select>
-      </div>
+          <select
+            value={targetTypeFilter}
+            onChange={(e) => setTargetTypeFilter(e.target.value)}
+            className="px-2.5 py-1.5 bg-background border border-input rounded-md text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+          >
+            <option value="">All Categories</option>
+            <option value="session">Duty Sessions</option>
+            <option value="user">Member Accounts</option>
+            <option value="account_request">Account Onboarding</option>
+            <option value="correction">Shift Corrections</option>
+            <option value="role">Roles & Permissions</option>
+            <option value="export">Report Exports</option>
+            <option value="setting">System Settings</option>
+          </select>
+        </CardContent>
+      </Card>
 
       {/* Logs Table */}
-      <div className="bg-surface-dark border border-surface-border rounded-xl shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="bg-surface-card border-b border-surface-border text-slate-400 uppercase font-mono tracking-wider">
-                <th className="py-3 px-4">Authoritative Timestamp</th>
-                <th className="py-3 px-4">Actor</th>
-                <th className="py-3 px-4">Action</th>
-                <th className="py-3 px-4">Target Type</th>
-                <th className="py-3 px-4">Target ID</th>
-                <th className="py-3 px-4">Reason</th>
-                <th className="py-3 px-4 text-right">Details</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-surface-border/50">
+      <Card>
+        <CardContent className="p-0">
+          <Table className="border-0 rounded-none">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-44">Timestamp</TableHead>
+                <TableHead>Actor</TableHead>
+                <TableHead>Action</TableHead>
+                <TableHead>Target Category</TableHead>
+                <TableHead>Target ID</TableHead>
+                <TableHead>Reason</TableHead>
+                <TableHead className="text-right">Details</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {isLoading ? (
-                <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-500">
+                <TableRow>
+                  <TableCell colSpan={7} className="py-10 text-center text-xs text-muted-foreground">
                     Loading audit trail records...
-                  </td>
-                </tr>
-              ) : logs?.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-500">
+                  </TableCell>
+                </TableRow>
+              ) : !logs || logs.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={7} className="py-10 text-center text-xs text-muted-foreground">
                     No audit records found.
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ) : (
-                logs?.map((log) => (
-                  <tr key={log.id} className="hover:bg-surface-hover/50 transition-colors">
-                    <td className="py-3 px-4 font-mono text-slate-300">
+                logs.map((log) => (
+                  <TableRow key={log.id}>
+                    <TableCell className="font-mono text-xs text-muted-foreground">
                       {format(new Date(log.timestamp), 'yyyy-MM-dd HH:mm:ss')}
-                    </td>
-                    <td className="py-3 px-4 font-medium text-white">
+                    </TableCell>
+                    <TableCell className="font-medium text-xs text-foreground">
                       {log.actorDisplayName}
-                    </td>
-                    <td className="py-3 px-4">
-                      <span className="font-mono text-xs text-ems-400 font-semibold">
+                    </TableCell>
+                    <TableCell>
+                      <span className="font-mono text-xs text-primary font-medium">
                         {log.action}
                       </span>
-                    </td>
-                    <td className="py-3 px-4">
-                      <Badge variant="neutral">{log.targetType}</Badge>
-                    </td>
-                    <td className="py-3 px-4 font-mono text-slate-400">
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="neutral" className="text-[10px]">{log.targetType}</Badge>
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-muted-foreground">
                       {log.targetId.substring(0, 12)}...
-                    </td>
-                    <td className="py-3 px-4 text-slate-300 max-w-xs truncate">
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground max-w-xs truncate">
                       {log.reason || '—'}
-                    </td>
-                    <td className="py-3 px-4 text-right">
+                    </TableCell>
+                    <TableCell className="text-right">
                       <Button
                         variant="ghost"
                         size="sm"
                         onClick={() => setSelectedLog(log)}
-                        icon={<Eye className="w-3.5 h-3.5" />}
+                        className="text-xs h-7 px-2"
                       >
-                        Inspect
+                        <Eye className="w-3.5 h-3.5 mr-1" /> Inspect
                       </Button>
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))
               )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
       {/* Metadata Inspector Modal */}
       <Modal
         isOpen={!!selectedLog}
         onClose={() => setSelectedLog(null)}
         title="Audit Log Event Inspection"
-        description={`Record ${selectedLog?.id}`}
+        description={`Record ID: ${selectedLog?.id}`}
+        maxWidth="lg"
       >
         <div className="space-y-3 text-xs font-mono">
-          <div className="bg-surface-card p-3 rounded-lg border border-surface-border space-y-1">
+          <div className="bg-muted/40 p-3 rounded-md border border-border space-y-1">
             <div>
-              <span className="text-slate-500">Timestamp: </span>
-              <span className="text-white">{selectedLog?.timestamp}</span>
+              <span className="text-muted-foreground">Timestamp: </span>
+              <span className="text-foreground">{selectedLog?.timestamp}</span>
             </div>
             <div>
-              <span className="text-slate-500">Actor: </span>
-              <span className="text-white">
+              <span className="text-muted-foreground">Actor: </span>
+              <span className="text-foreground">
                 {selectedLog?.actorDisplayName} ({selectedLog?.actorUid})
               </span>
             </div>
             <div>
-              <span className="text-slate-500">Action: </span>
-              <span className="text-ems-400 font-bold">{selectedLog?.action}</span>
+              <span className="text-muted-foreground">Action: </span>
+              <span className="text-primary font-semibold">{selectedLog?.action}</span>
             </div>
             <div>
-              <span className="text-slate-500">Target: </span>
-              <span className="text-white">
+              <span className="text-muted-foreground">Target: </span>
+              <span className="text-foreground">
                 {selectedLog?.targetType} : {selectedLog?.targetId}
               </span>
             </div>
             {selectedLog?.reason && (
               <div>
-                <span className="text-slate-500">Reason: </span>
-                <span className="text-amber-300">{selectedLog.reason}</span>
+                <span className="text-muted-foreground">Reason: </span>
+                <span className="text-amber-400">{selectedLog.reason}</span>
               </div>
             )}
           </div>
 
           <div>
-            <label className="block text-slate-400 font-sans mb-1 font-medium">
+            <label className="block text-muted-foreground font-sans mb-1 font-medium">
               Event Context & Diff Metadata
             </label>
-            <pre className="p-3 bg-surface-darkest border border-surface-border rounded-lg text-slate-300 overflow-x-auto text-[11px] leading-relaxed">
+            <pre className="p-3 bg-card border border-border rounded-md text-foreground overflow-x-auto text-[11px] leading-relaxed">
               {JSON.stringify(selectedLog?.metadata || {}, null, 2)}
             </pre>
           </div>
 
-          <div className="flex justify-end pt-2">
-            <Button variant="secondary" size="sm" onClick={() => setSelectedLog(null)}>
+          <div className="flex justify-end pt-2 border-t border-border">
+            <Button variant="outline" size="sm" onClick={() => setSelectedLog(null)}>
               Close
             </Button>
           </div>

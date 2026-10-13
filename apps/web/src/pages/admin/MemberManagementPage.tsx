@@ -13,9 +13,19 @@ import {
   CheckCircle,
 } from 'lucide-react';
 import { api } from '../../api/client';
-import { Button } from '../../components/ui/Button';
-import { Badge } from '../../components/ui/Badge';
-import { Modal } from '../../components/ui/Modal';
+import { Button } from '../../components/ui/button';
+import { Badge } from '../../components/ui/badge';
+import { Modal } from '../../components/ui/modal';
+import { Input } from '../../components/ui/input';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card';
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableHead,
+  TableRow,
+  TableCell,
+} from '../../components/ui/table';
 import { User, Role } from '@ems/shared';
 import { useAuth } from '../../contexts/AuthContext';
 
@@ -121,156 +131,167 @@ export const MemberManagementPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border">
         <div>
-          <h1 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
-            <Users className="w-5 h-5 text-ems-500" />
-            <span>Department Member Roster</span>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground flex items-center gap-2">
+            <Users className="w-5 h-5 text-primary" />
+            Department Member Roster
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-muted-foreground mt-0.5">
             Personnel profiles, role assignments, EMS ID allocation, and access suspensions
           </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Badge variant="outline" className="font-mono text-xs">
+            {members?.length || 0} TOTAL MEMBERS
+          </Badge>
         </div>
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="bg-surface-dark border border-surface-border rounded-xl p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1.5 text-xs text-slate-400 font-medium">
-            <Filter className="w-3.5 h-3.5" />
-            <span>Filter:</span>
+      <Card>
+        <CardContent className="p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
+              <Filter className="w-3.5 h-3.5" />
+              <span>Filter:</span>
+            </div>
+
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-2.5 py-1.5 bg-background border border-input rounded-md text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            >
+              <option value="all">All Statuses</option>
+              <option value="approved">Approved</option>
+              <option value="suspended">Suspended</option>
+              <option value="pending">Pending</option>
+            </select>
+
+            <select
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+              className="px-2.5 py-1.5 bg-background border border-input rounded-md text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            >
+              <option value="all">All Department Roles</option>
+              {roles?.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
           </div>
 
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-1.5 bg-surface-card border border-surface-border rounded-lg text-xs text-white focus:outline-none focus:border-ems-500"
-          >
-            <option value="all">All Statuses</option>
-            <option value="approved">Approved</option>
-            <option value="suspended">Suspended</option>
-            <option value="pending">Pending</option>
-          </select>
-
-          <select
-            value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value)}
-            className="px-3 py-1.5 bg-surface-card border border-surface-border rounded-lg text-xs text-white focus:outline-none focus:border-ems-500"
-          >
-            <option value="all">All Roles</option>
-            {roles?.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="relative w-full md:w-72">
-          <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search name, Discord, or EMS ID..."
-            className="w-full pl-9 pr-3 py-1.5 bg-surface-card border border-surface-border rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-ems-500"
-          />
-        </div>
-      </div>
+          <div className="relative w-full md:w-72">
+            <Input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search name, Discord, or EMS ID..."
+              icon={<Search className="w-3.5 h-3.5" />}
+            />
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Members Table */}
-      <div className="bg-surface-dark border border-surface-border rounded-xl shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="bg-surface-card border-b border-surface-border text-slate-400 uppercase font-mono tracking-wider">
-                <th className="py-3 px-4">Member</th>
-                <th className="py-3 px-4">EMS ID</th>
-                <th className="py-3 px-4">Discord ID</th>
-                <th className="py-3 px-4">Assigned Roles</th>
-                <th className="py-3 px-4">Account Status</th>
-                <th className="py-3 px-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-surface-border/50">
+      <Card>
+        <CardContent className="p-0">
+          <Table className="border-0 rounded-none">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-48">Member</TableHead>
+                <TableHead>EMS ID</TableHead>
+                <TableHead>Discord ID</TableHead>
+                <TableHead>Assigned Roles</TableHead>
+                <TableHead>Account Status</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {isLoading ? (
-                <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-500">
+                <TableRow>
+                  <TableCell colSpan={6} className="py-10 text-center text-xs text-muted-foreground">
                     Loading personnel roster...
-                  </td>
-                </tr>
-              ) : members?.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-500">
+                  </TableCell>
+                </TableRow>
+              ) : !members || members.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="py-10 text-center text-xs text-muted-foreground">
                     No department members found matching the search.
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ) : (
-                members?.map((m) => (
-                  <tr key={m.uid} className="hover:bg-surface-hover/50 transition-colors">
-                    <td className="py-3 px-4">
-                      <div className="flex items-center gap-3">
+                members.map((m) => (
+                  <TableRow key={m.uid}>
+                    <TableCell>
+                      <div className="flex items-center gap-2.5">
                         {m.discordAvatarUrl ? (
                           <img
                             src={m.discordAvatarUrl}
                             alt={m.displayName}
-                            className="w-8 h-8 rounded-full border border-surface-border object-cover"
+                            className="w-7 h-7 rounded-full border border-border object-cover shrink-0"
                           />
                         ) : (
-                          <div className="w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center font-bold text-xs text-white">
+                          <div className="w-7 h-7 rounded-full bg-secondary border border-border flex items-center justify-center font-semibold text-[10px] text-foreground shrink-0">
                             {m.displayName?.substring(0, 2).toUpperCase() || 'EM'}
                           </div>
                         )}
                         <div>
-                          <div className="font-medium text-white">{m.displayName}</div>
-                          <div className="text-[11px] text-slate-400">@{m.discordUsername}</div>
+                          <div className="font-medium text-xs text-foreground">{m.displayName}</div>
+                          <div className="text-[10px] text-muted-foreground">@{m.discordUsername}</div>
                         </div>
                       </div>
-                    </td>
-                    <td className="py-3 px-4 font-mono font-semibold text-ems-400">
+                    </TableCell>
+                    <TableCell className="font-mono text-xs font-semibold text-foreground">
                       {m.emsId || '—'}
-                    </td>
-                    <td className="py-3 px-4 font-mono text-slate-400">{m.discordUserId}</td>
-                    <td className="py-3 px-4">
-                      <div className="flex flex-wrap gap-1">
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-muted-foreground">{m.discordUserId}</TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap gap-1 max-w-[200px]">
                         {m.roleIds?.map((rId) => (
                           <span
                             key={rId}
-                            className="px-2 py-0.5 rounded bg-surface-card border border-surface-border text-[11px] text-slate-300"
+                            className="px-1.5 py-0.2 rounded bg-secondary text-secondary-foreground border border-border text-[10px] font-medium"
                           >
-                            {rId.replace('role_', '').replace(/_/g, ' ')}
+                            {rId.replace('role_', '').replace(/_/g, ' ').toUpperCase()}
                           </span>
                         ))}
                       </div>
-                    </td>
-                    <td className="py-3 px-4">
+                    </TableCell>
+                    <TableCell>
                       {m.accountStatus === 'approved' ? (
-                        <Badge variant="success">APPROVED</Badge>
+                        <Badge variant="success" dot className="text-[10px]">
+                          APPROVED
+                        </Badge>
                       ) : m.accountStatus === 'suspended' ? (
-                        <Badge variant="danger">SUSPENDED</Badge>
+                        <Badge variant="danger" dot className="text-[10px]">
+                          SUSPENDED
+                        </Badge>
                       ) : (
-                        <Badge variant="warning">{m.accountStatus.toUpperCase()}</Badge>
+                        <Badge variant="warning" className="text-[10px]">PENDING</Badge>
                       )}
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      <div className="flex items-center justify-end gap-2">
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex items-center justify-end gap-1.5">
                         <Button
                           variant="ghost"
                           size="sm"
                           onClick={() => openEdit(m)}
-                          icon={<Edit className="w-3.5 h-3.5" />}
+                          className="h-7 px-2 text-xs"
                         >
-                          Edit
+                          <Edit className="w-3.5 h-3.5 mr-1" /> Edit
                         </Button>
 
                         {m.accountStatus === 'approved' && m.uid !== currentUser?.uid && (
                           <Button
-                            variant="outline"
+                            variant="destructive"
                             size="sm"
                             onClick={() => openSuspend(m)}
-                            icon={<UserX className="w-3.5 h-3.5 text-rose-400" />}
+                            className="h-7 px-2 text-xs"
                           >
-                            Suspend
+                            <UserX className="w-3.5 h-3.5 mr-1" /> Suspend
                           </Button>
                         )}
 
@@ -279,98 +300,86 @@ export const MemberManagementPage: React.FC = () => {
                             variant="outline"
                             size="sm"
                             onClick={() => reactivateMutation.mutate(m.uid)}
-                            icon={<UserCheck className="w-3.5 h-3.5 text-emerald-400" />}
+                            isLoading={reactivateMutation.isPending}
+                            className="h-7 px-2 text-xs"
                           >
-                            Reactivate
+                            <UserCheck className="w-3.5 h-3.5 mr-1" /> Reactivate
                           </Button>
                         )}
                       </div>
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))
               )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
       {/* Edit Member Modal */}
       <Modal
         isOpen={editModalOpen}
         onClose={() => setEditModalOpen(false)}
-        title="Edit Member Information"
-        description={`Update roles and profile for ${selectedMember?.displayName}`}
+        title="Edit Member Profile & Roles"
+        description={`Updating credentials for ${selectedMember?.displayName}.`}
       >
         <div className="space-y-4">
           {actionError && (
-            <div className="p-3 bg-rose-950/80 border border-rose-800 rounded-lg text-xs text-rose-300 flex items-center gap-2">
+            <div className="p-3 bg-destructive/15 border border-destructive/30 rounded-md text-xs text-destructive flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{actionError}</span>
             </div>
           )}
 
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">
-              Official Display Name
-            </label>
-            <input
+          <div className="space-y-1">
+            <label className="block text-xs font-medium text-foreground">Display Name</label>
+            <Input
               type="text"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              className="w-full px-3 py-2 bg-surface-card border border-surface-border rounded-lg text-xs text-white focus:outline-none focus:border-ems-500"
+              required
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">
-              Assigned EMS ID
-            </label>
-            <input
+          <div className="space-y-1">
+            <label className="block text-xs font-medium text-foreground">EMS Badge ID</label>
+            <Input
               type="text"
               value={emsId}
               onChange={(e) => setEmsId(e.target.value)}
-              placeholder="e.g. EMS-0001"
-              className="w-full px-3 py-2 bg-surface-card border border-surface-border rounded-lg text-xs text-white font-mono focus:outline-none focus:border-ems-500"
+              placeholder="e.g. EMS-101"
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-2">
-              Assigned Department Roles
-            </label>
-            <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-foreground">Assigned Roles</label>
+            <div className="space-y-1.5 max-h-40 overflow-y-auto p-2 border border-border rounded-md bg-muted/20">
               {roles?.map((r) => (
-                <label
-                  key={r.id}
-                  className="flex items-center gap-2.5 p-2 bg-surface-card border border-surface-border rounded-lg cursor-pointer hover:bg-surface-hover/80 text-xs"
-                >
+                <label key={r.id} className="flex items-center gap-2 text-xs text-foreground cursor-pointer">
                   <input
                     type="checkbox"
                     checked={selectedRoleIds.includes(r.id)}
                     onChange={() => handleRoleToggle(r.id)}
-                    className="rounded border-slate-700 text-ems-600 focus:ring-ems-500"
+                    className="rounded border-border text-primary focus:ring-ring"
                   />
-                  <div>
-                    <span className="font-semibold text-white">{r.name}</span>
-                    <span className="text-[11px] text-slate-400 block">{r.description}</span>
-                  </div>
+                  <span>{r.name}</span>
                 </label>
               ))}
             </div>
           </div>
 
-          <div className="flex justify-end gap-3 pt-2">
-            <Button variant="secondary" size="sm" onClick={() => setEditModalOpen(false)}>
+          <div className="flex justify-end gap-2 pt-2 border-t border-border">
+            <Button variant="outline" size="sm" onClick={() => setEditModalOpen(false)}>
               Cancel
             </Button>
             <Button
-              variant="primary"
+              variant="default"
               size="sm"
               isLoading={updateMutation.isPending}
               onClick={() =>
                 updateMutation.mutate({
-                  displayName: displayName.trim() || undefined,
-                  emsId: emsId.trim() || undefined,
+                  displayName,
+                  emsId,
                   roleIds: selectedRoleIds,
                 })
               }
@@ -381,46 +390,44 @@ export const MemberManagementPage: React.FC = () => {
         </div>
       </Modal>
 
-      {/* Suspend Confirmation Modal */}
+      {/* Suspend Member Modal */}
       <Modal
         isOpen={suspendModalOpen}
         onClose={() => setSuspendModalOpen(false)}
         title="Suspend Member Account"
-        description={`Suspend ${selectedMember?.displayName} and revoke active token sessions.`}
+        description={`Suspend ${selectedMember?.displayName}'s access. They will not be able to clock in.`}
       >
         <div className="space-y-4">
           {actionError && (
-            <div className="p-3 bg-rose-950/80 border border-rose-800 rounded-lg text-xs text-rose-300 flex items-center gap-2">
+            <div className="p-3 bg-destructive/15 border border-destructive/30 rounded-md text-xs text-destructive flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{actionError}</span>
             </div>
           )}
 
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">
-              Administrative Justification for Suspension
+          <div className="space-y-1">
+            <label className="block text-xs font-medium text-foreground">
+              Official Suspension Reason
             </label>
             <textarea
               rows={3}
               value={suspendReason}
               onChange={(e) => setSuspendReason(e.target.value)}
-              placeholder="e.g. Disciplinary suspension pending internal affairs review."
-              className="w-full px-3 py-2 bg-surface-card border border-surface-border rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-ems-500"
+              placeholder="e.g. Disciplinary suspension pending IA review for protocol breach"
               required
+              className="w-full px-3 py-2 bg-background/50 border border-input rounded-md text-xs text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-1 focus:ring-ring"
             />
           </div>
 
-          <div className="flex justify-end gap-3 pt-2">
-            <Button variant="secondary" size="sm" onClick={() => setSuspendModalOpen(false)}>
+          <div className="flex justify-end gap-2 pt-2 border-t border-border">
+            <Button variant="outline" size="sm" onClick={() => setSuspendModalOpen(false)}>
               Cancel
             </Button>
             <Button
-              variant="danger"
+              variant="destructive"
               size="sm"
               isLoading={suspendMutation.isPending}
-              disabled={!suspendReason.trim()}
-              onClick={() => suspendMutation.mutate(suspendReason.trim())}
-              icon={<UserX className="w-4 h-4" />}
+              onClick={() => suspendMutation.mutate(suspendReason)}
             >
               Confirm Suspension
             </Button>

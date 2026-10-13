@@ -10,17 +10,27 @@ import {
   AlertCircle,
   ChevronLeft,
   ChevronRight,
+  RotateCcw,
 } from 'lucide-react';
 import { api } from '../../api/client';
-import { Button } from '../../components/ui/Button';
-import { Badge } from '../../components/ui/Badge';
-import { Modal } from '../../components/ui/Modal';
+import { Button } from '../../components/ui/button';
+import { Badge } from '../../components/ui/badge';
+import { Modal } from '../../components/ui/modal';
+import { Input } from '../../components/ui/input';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card';
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableHead,
+  TableRow,
+  TableCell,
+} from '../../components/ui/table';
 import { AttendanceSession } from '@ems/shared';
 import { format } from 'date-fns';
 
 export const AttendanceRecordsPage: React.FC = () => {
   const queryClient = useQueryClient();
-  const [period, setPeriod] = useState<string>('all');
   const [status, setStatus] = useState<string>('all');
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
@@ -40,7 +50,7 @@ export const AttendanceRecordsPage: React.FC = () => {
     page: number;
     limit: number;
   }>({
-    queryKey: ['attendance-records', period, status, startDate, endDate, page],
+    queryKey: ['attendance-records', status, startDate, endDate, page],
     queryFn: () => {
       const params = new URLSearchParams({
         page: String(page),
@@ -105,255 +115,266 @@ export const AttendanceRecordsPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border">
         <div>
-          <h1 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
-            <Clock className="w-5 h-5 text-ems-500" />
-            <span>Attendance Records</span>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground flex items-center gap-2">
+            <Clock className="w-5 h-5 text-primary" />
+            Attendance Records
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Authoritative duty records, duration logs, and shift correction history
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Authoritative duty records, verified duration logs, and shift correction history
           </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Badge variant="outline" className="font-mono text-xs">
+            {data?.total ?? 0} LOGGED SESSIONS
+          </Badge>
         </div>
       </div>
 
       {/* Filter Toolbar */}
-      <div className="bg-surface-dark border border-surface-border rounded-xl p-4 shadow-sm space-y-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1.5 text-xs text-slate-400 font-medium">
-            <Filter className="w-3.5 h-3.5" />
-            <span>Filters:</span>
-          </div>
+      <Card>
+        <CardContent className="p-3.5 sm:p-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
+              <Filter className="w-3.5 h-3.5" />
+              <span>Filter:</span>
+            </div>
 
-          <select
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value);
-              setPage(1);
-            }}
-            className="px-3 py-1.5 bg-surface-card border border-surface-border rounded-lg text-xs text-white focus:outline-none focus:border-ems-500"
-          >
-            <option value="all">All Statuses</option>
-            <option value="completed">Completed Shifts</option>
-            <option value="in_progress">Active In-Progress</option>
-          </select>
-
-          <div className="flex items-center gap-2">
-            <input
-              type="date"
-              value={startDate}
+            <select
+              value={status}
               onChange={(e) => {
-                setStartDate(e.target.value);
+                setStatus(e.target.value);
                 setPage(1);
               }}
-              className="px-2.5 py-1.5 bg-surface-card border border-surface-border rounded-lg text-xs text-white focus:outline-none focus:border-ems-500"
-            />
-            <span className="text-slate-500 text-xs">to</span>
-            <input
-              type="date"
-              value={endDate}
-              onChange={(e) => {
-                setEndDate(e.target.value);
-                setPage(1);
-              }}
-              className="px-2.5 py-1.5 bg-surface-card border border-surface-border rounded-lg text-xs text-white focus:outline-none focus:border-ems-500"
-            />
-          </div>
-
-          {(status !== 'all' || startDate || endDate) && (
-            <button
-              onClick={() => {
-                setStatus('all');
-                setStartDate('');
-                setEndDate('');
-                setPage(1);
-              }}
-              className="text-xs text-slate-400 hover:text-white underline ml-auto"
+              className="px-2.5 py-1.5 bg-background border border-input rounded-md text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
             >
-              Reset Filters
-            </button>
-          )}
-        </div>
-      </div>
+              <option value="all">All Session Statuses</option>
+              <option value="completed">Completed Shifts</option>
+              <option value="in_progress">Active In-Progress</option>
+            </select>
+
+            <div className="flex items-center gap-2">
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  setPage(1);
+                }}
+                className="px-2.5 py-1 bg-background border border-input rounded-md text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+              />
+              <span className="text-muted-foreground text-xs">to</span>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => {
+                  setEndDate(e.target.value);
+                  setPage(1);
+                }}
+                className="px-2.5 py-1 bg-background border border-input rounded-md text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+              />
+            </div>
+
+            {(status !== 'all' || startDate || endDate) && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setStatus('all');
+                  setStartDate('');
+                  setEndDate('');
+                  setPage(1);
+                }}
+                className="text-xs h-7 ml-auto text-muted-foreground hover:text-foreground"
+              >
+                <RotateCcw className="w-3 h-3 mr-1" /> Reset
+              </Button>
+            )}
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Records Table */}
-      <div className="bg-surface-dark border border-surface-border rounded-xl shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="bg-surface-card border-b border-surface-border text-slate-400 uppercase font-mono tracking-wider">
-                <th className="py-3 px-4">Member</th>
-                <th className="py-3 px-4">EMS ID</th>
-                <th className="py-3 px-4">Clock-In (UTC/Local)</th>
-                <th className="py-3 px-4">Clock-Out</th>
-                <th className="py-3 px-4">Duration</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-surface-border/50">
+      <Card>
+        <CardContent className="p-0">
+          <Table className="border-0 rounded-none">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-40">Member</TableHead>
+                <TableHead>EMS ID</TableHead>
+                <TableHead>Clock-In</TableHead>
+                <TableHead>Clock-Out</TableHead>
+                <TableHead>Duration</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {isLoading ? (
-                <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-500">
+                <TableRow>
+                  <TableCell colSpan={7} className="py-10 text-center text-xs text-muted-foreground">
                     Retrieving attendance records...
-                  </td>
-                </tr>
-              ) : data?.records?.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-500">
+                  </TableCell>
+                </TableRow>
+              ) : !data?.records || data.records.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={7} className="py-10 text-center text-xs text-muted-foreground">
                     No matching attendance sessions found for the selected criteria.
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ) : (
-                data?.records?.map((session) => (
-                  <tr key={session.id} className="hover:bg-surface-hover/50 transition-colors">
-                    <td className="py-3 px-4 font-medium text-white">
+                data.records.map((session) => (
+                  <TableRow key={session.id}>
+                    <TableCell className="font-medium text-xs text-foreground">
                       {session.displayNameSnapshot}
-                    </td>
-                    <td className="py-3 px-4 font-mono text-ems-400">
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-muted-foreground">
                       {session.emsIdSnapshot || 'N/A'}
-                    </td>
-                    <td className="py-3 px-4 text-slate-300 font-mono">
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground font-mono">
                       {format(new Date(session.clockInAt), 'yyyy-MM-dd HH:mm:ss')}
-                    </td>
-                    <td className="py-3 px-4 text-slate-300 font-mono">
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground font-mono">
                       {session.clockOutAt
                         ? format(new Date(session.clockOutAt), 'yyyy-MM-dd HH:mm:ss')
                         : '—'}
-                    </td>
-                    <td className="py-3 px-4 font-mono text-slate-200">
+                    </TableCell>
+                    <TableCell className="text-xs font-mono font-medium text-foreground">
                       {session.durationSeconds
                         ? `${(session.durationSeconds / 3600).toFixed(2)}h (${Math.floor(session.durationSeconds / 60)}m)`
                         : '—'}
-                    </td>
-                    <td className="py-3 px-4">
+                    </TableCell>
+                    <TableCell>
                       {session.status === 'in_progress' ? (
-                        <Badge variant="active" dot>
+                        <Badge variant="active" dot className="text-[10px]">
                           IN PROGRESS
                         </Badge>
                       ) : session.correctedAt ? (
-                        <Badge variant="warning">CORRECTED</Badge>
+                        <Badge variant="warning" className="text-[10px]">CORRECTED</Badge>
                       ) : (
-                        <Badge variant="neutral">COMPLETED</Badge>
+                        <Badge variant="neutral" className="text-[10px]">COMPLETED</Badge>
                       )}
-                    </td>
-                    <td className="py-3 px-4 text-right">
+                    </TableCell>
+                    <TableCell className="text-right">
                       {session.status === 'completed' && (
                         <Button
                           variant="ghost"
                           size="sm"
                           onClick={() => openCorrection(session)}
-                          icon={<FileEdit className="w-3.5 h-3.5" />}
-                          className="text-slate-400 hover:text-white"
+                          className="text-xs h-7 px-2"
                         >
-                          Request Correction
+                          <FileEdit className="w-3.5 h-3.5 mr-1" /> Correct
                         </Button>
                       )}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))
               )}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </Table>
+        </CardContent>
 
         {/* Pagination Bar */}
-        <div className="p-4 border-t border-surface-border flex items-center justify-between text-xs text-slate-400">
-          <span>
-            Total Records: <strong className="text-white font-mono">{data?.total || 0}</strong>
-          </span>
-
-          <div className="flex items-center gap-2">
+        {totalPages > 1 && (
+          <div className="px-4 py-3 border-t border-border flex items-center justify-between text-xs text-muted-foreground">
             <span>
-              Page <strong className="text-white font-mono">{page}</strong> of{' '}
-              <strong className="text-white font-mono">{totalPages}</strong>
+              Page <strong className="text-foreground">{page}</strong> of <strong className="text-foreground">{totalPages}</strong> ({data?.total || 0} total)
             </span>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="p-1.5"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => p + 1)}
-              className="p-1.5"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </Button>
+            <div className="flex items-center gap-1.5">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page <= 1}
+                className="h-7 px-2 text-xs"
+              >
+                <ChevronLeft className="w-3.5 h-3.5 mr-0.5" /> Previous
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page >= totalPages}
+                className="h-7 px-2 text-xs"
+              >
+                Next <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
+              </Button>
+            </div>
           </div>
-        </div>
-      </div>
+        )}
+      </Card>
 
       {/* Correction Request Modal */}
       <Modal
         isOpen={correctionModalOpen}
         onClose={() => setCorrectionModalOpen(false)}
-        title="Submit Attendance Correction"
-        description="Propose corrected shift start and end times for administrative review and audit trail."
+        title="Submit Attendance Correction Request"
+        description="Request an administrative timestamp adjustment. Supervisors will audit and verify."
+        maxWidth="lg"
       >
         <form onSubmit={handleCorrectionSubmit} className="space-y-4">
           {correctionError && (
-            <div className="p-3 bg-rose-950/80 border border-rose-800 rounded-lg text-xs text-rose-300 flex items-center gap-2">
+            <div className="p-3 bg-destructive/15 border border-destructive/30 rounded-md text-xs text-destructive flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{correctionError}</span>
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">
-                Requested Clock-In Time
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="block text-xs font-medium text-foreground">
+                Requested Clock-In (Local)
               </label>
-              <input
+              <Input
                 type="datetime-local"
                 value={reqClockIn}
                 onChange={(e) => setReqClockIn(e.target.value)}
-                className="w-full px-3 py-2 bg-surface-card border border-surface-border rounded-lg text-xs text-white focus:outline-none focus:border-ems-500 font-mono"
                 required
               />
             </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">
-                Requested Clock-Out Time
+
+            <div className="space-y-1">
+              <label className="block text-xs font-medium text-foreground">
+                Requested Clock-Out (Local)
               </label>
-              <input
+              <Input
                 type="datetime-local"
                 value={reqClockOut}
                 onChange={(e) => setReqClockOut(e.target.value)}
-                className="w-full px-3 py-2 bg-surface-card border border-surface-border rounded-lg text-xs text-white focus:outline-none focus:border-ems-500 font-mono"
                 required
               />
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">
-              Justification & Operational Reason
+          <div className="space-y-1">
+            <label className="block text-xs font-medium text-foreground">
+              Justification / Reason for Correction
             </label>
             <textarea
               rows={3}
               value={correctionReason}
               onChange={(e) => setCorrectionReason(e.target.value)}
-              placeholder="e.g. Extended emergency medical transport run to Pillbox Hill Hospital with delayed handover."
-              className="w-full px-3 py-2 bg-surface-card border border-surface-border rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-ems-500"
+              placeholder="Provide context (e.g. Forgot to clock out before emergency dispatch, game crash at 14:32)"
               required
+              className="w-full px-3 py-2 bg-background/50 border border-input rounded-md text-xs text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-1 focus:ring-ring"
             />
           </div>
 
-          <div className="flex justify-end gap-3 pt-2">
-            <Button variant="secondary" size="sm" type="button" onClick={() => setCorrectionModalOpen(false)}>
+          <div className="flex justify-end gap-2 pt-2 border-t border-border">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setCorrectionModalOpen(false)}
+            >
               Cancel
             </Button>
             <Button
-              variant="primary"
-              size="sm"
               type="submit"
+              variant="default"
+              size="sm"
               isLoading={correctionMutation.isPending}
               icon={<CheckCircle2 className="w-4 h-4" />}
             >

@@ -11,8 +11,17 @@ import {
   Users,
 } from 'lucide-react';
 import { api } from '../../api/client';
-import { Button } from '../../components/ui/Button';
-import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/button';
+import { Badge } from '../../components/ui/badge';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card';
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableHead,
+  TableRow,
+  TableCell,
+} from '../../components/ui/table';
 import { User, DailyDutyAllocation, WeeklyDutyAllocation } from '@ems/shared';
 
 export const ReportsExportPage: React.FC = () => {
@@ -69,235 +78,235 @@ export const ReportsExportPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border">
         <div>
-          <h1 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
-            <FileSpreadsheet className="w-5 h-5 text-emerald-500" />
-            <span>Attendance Reports & Excel Exports</span>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground flex items-center gap-2">
+            <FileSpreadsheet className="w-5 h-5 text-emerald-400" />
+            Attendance Reports & Excel Exports
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-muted-foreground mt-0.5">
             Generate office-ready 5-worksheet Excel workbooks (.xlsx) with boundary-split duty allocations
           </p>
         </div>
 
         <Button
           onClick={handleDownload}
-          variant="primary"
-          size="md"
+          variant="default"
+          size="sm"
           isLoading={isExporting}
           icon={<Download className="w-4 h-4" />}
-          className="bg-emerald-600 hover:bg-emerald-700 border-emerald-500/40 text-xs shadow-md"
+          className="shadow-xs"
         >
           Export Workbook (.xlsx)
         </Button>
       </div>
 
-      {/* Export Controls Toolbar */}
-      <div className="bg-surface-dark border border-surface-border rounded-xl p-5 shadow-sm space-y-4">
-        <h2 className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
-          Export Parameters & Filter Configuration
-        </h2>
+      {/* Export Controls Card */}
+      <Card>
+        <CardHeader className="py-3.5 px-5 border-b border-border/60">
+          <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+            Export Parameters & Filter Configuration
+          </CardTitle>
+        </CardHeader>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
-          <div>
-            <label className="block font-medium text-slate-400 mb-1">Reporting Period</label>
-            <select
-              value={period}
-              onChange={(e) => setPeriod(e.target.value)}
-              className="w-full px-3 py-2 bg-surface-card border border-surface-border rounded-lg text-white focus:outline-none focus:border-ems-500"
-            >
-              <option value="current_week">Current Reporting Week</option>
-              <option value="previous_week">Previous Reporting Week</option>
-              <option value="last_7_days">Rolling 7 Days</option>
-              <option value="last_14_days">Rolling 14 Days</option>
-              <option value="custom">Custom Date Range</option>
-              <option value="all">Lifetime Records (All)</option>
-            </select>
+        <CardContent className="p-5 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+            <div className="space-y-1">
+              <label className="block font-medium text-foreground">Reporting Period</label>
+              <select
+                value={period}
+                onChange={(e) => setPeriod(e.target.value)}
+                className="w-full px-3 py-2 bg-background/50 border border-input rounded-md text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+              >
+                <option value="current_week">Current Reporting Week</option>
+                <option value="previous_week">Previous Reporting Week</option>
+                <option value="last_7_days">Rolling 7 Days</option>
+                <option value="last_14_days">Rolling 14 Days</option>
+                <option value="custom">Custom Date Range</option>
+                <option value="all">Lifetime Records (All)</option>
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="block font-medium text-foreground">Target Member Filter</label>
+              <select
+                value={selectedMemberUid}
+                onChange={(e) => setSelectedMemberUid(e.target.value)}
+                className="w-full px-3 py-2 bg-background/50 border border-input rounded-md text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+              >
+                <option value="">All Department Members</option>
+                {members?.map((m) => (
+                  <option key={m.uid} value={m.uid}>
+                    {m.displayName} ({m.emsId || 'No ID'})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {period === 'custom' && (
+              <>
+                <div className="space-y-1">
+                  <label className="block font-medium text-foreground">Start Date</label>
+                  <input
+                    type="date"
+                    value={customStartDate}
+                    onChange={(e) => setCustomStartDate(e.target.value)}
+                    className="w-full px-3 py-1.5 bg-background/50 border border-input rounded-md text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block font-medium text-foreground">End Date</label>
+                  <input
+                    type="date"
+                    value={customEndDate}
+                    onChange={(e) => setCustomEndDate(e.target.value)}
+                    className="w-full px-3 py-1.5 bg-background/50 border border-input rounded-md text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                  />
+                </div>
+              </>
+            )}
           </div>
 
-          <div>
-            <label className="block font-medium text-slate-400 mb-1">Target Member</label>
-            <select
-              value={selectedMemberUid}
-              onChange={(e) => setSelectedMemberUid(e.target.value)}
-              className="w-full px-3 py-2 bg-surface-card border border-surface-border rounded-lg text-white focus:outline-none focus:border-ems-500"
-            >
-              <option value="">All Department Members</option>
-              {members?.map((m) => (
-                <option key={m.uid} value={m.uid}>
-                  {m.displayName} ({m.emsId || 'No ID'})
-                </option>
-              ))}
-            </select>
+          {/* Worksheets Information Badge Bar */}
+          <div className="pt-3 border-t border-border flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+            <span className="font-semibold text-foreground mr-1">Workbook Sections:</span>
+            <span className="px-2 py-0.5 rounded bg-secondary text-secondary-foreground border border-border font-mono">
+              1. Attendance Details
+            </span>
+            <span className="px-2 py-0.5 rounded bg-secondary text-secondary-foreground border border-border font-mono">
+              2. Daily Summary
+            </span>
+            <span className="px-2 py-0.5 rounded bg-secondary text-secondary-foreground border border-border font-mono">
+              3. Weekly Summary
+            </span>
+            <span className="px-2 py-0.5 rounded bg-secondary text-secondary-foreground border border-border font-mono">
+              4. Member Summary
+            </span>
+            <span className="px-2 py-0.5 rounded bg-secondary text-secondary-foreground border border-border font-mono">
+              5. Export Information
+            </span>
           </div>
+        </CardContent>
+      </Card>
 
-          {period === 'custom' && (
-            <>
-              <div>
-                <label className="block font-medium text-slate-400 mb-1">Start Date</label>
-                <input
-                  type="date"
-                  value={customStartDate}
-                  onChange={(e) => setCustomStartDate(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface-card border border-surface-border rounded-lg text-white focus:outline-none focus:border-ems-500"
-                />
-              </div>
-
-              <div>
-                <label className="block font-medium text-slate-400 mb-1">End Date</label>
-                <input
-                  type="date"
-                  value={customEndDate}
-                  onChange={(e) => setCustomEndDate(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface-card border border-surface-border rounded-lg text-white focus:outline-none focus:border-ems-500"
-                />
-              </div>
-            </>
-          )}
-        </div>
-
-        {/* Worksheets Information Badge Bar */}
-        <div className="pt-3 border-t border-surface-border flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
-          <span className="font-semibold text-slate-300">Generated Worksheets:</span>
-          <span className="px-2 py-0.5 rounded bg-surface-card border border-surface-border font-mono text-slate-300">
-            1. Attendance Details
-          </span>
-          <span className="px-2 py-0.5 rounded bg-surface-card border border-surface-border font-mono text-slate-300">
-            2. Daily Summary
-          </span>
-          <span className="px-2 py-0.5 rounded bg-surface-card border border-surface-border font-mono text-slate-300">
-            3. Weekly Summary
-          </span>
-          <span className="px-2 py-0.5 rounded bg-surface-card border border-surface-border font-mono text-slate-300">
-            4. Member Summary
-          </span>
-          <span className="px-2 py-0.5 rounded bg-surface-card border border-surface-border font-mono text-slate-300">
-            5. Export Information
-          </span>
-        </div>
-      </div>
-
-      {/* Live Allocation Preview Tabs */}
-      <div className="bg-surface-dark border border-surface-border rounded-xl shadow-sm overflow-hidden">
-        <div className="p-4 border-b border-surface-border flex items-center justify-between">
-          <div className="flex items-center gap-3">
+      {/* Live Allocation Preview Card */}
+      <Card>
+        <CardHeader className="py-3 px-5 border-b border-border/60 flex flex-row items-center justify-between space-y-0">
+          <div className="inline-flex rounded-md border border-border p-0.5 bg-muted/40 text-xs">
             <button
               onClick={() => setActiveTab('daily')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              className={`px-3 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
                 activeTab === 'daily'
-                  ? 'bg-ems-950 text-ems-400 border border-ems-800'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-card text-foreground font-semibold shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               Daily Allocations Preview (Midnight Split)
             </button>
             <button
               onClick={() => setActiveTab('weekly')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              className={`px-3 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
                 activeTab === 'weekly'
-                  ? 'bg-ems-950 text-ems-400 border border-ems-800'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-card text-foreground font-semibold shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               Weekly Allocations Preview (Monday Split)
             </button>
           </div>
-        </div>
+        </CardHeader>
 
-        {activeTab === 'daily' ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="bg-surface-card border-b border-surface-border text-slate-400 uppercase font-mono tracking-wider">
-                  <th className="py-2.5 px-4">Calendar Date</th>
-                  <th className="py-2.5 px-4">Member</th>
-                  <th className="py-2.5 px-4">EMS ID</th>
-                  <th className="py-2.5 px-4">Allocated Minutes</th>
-                  <th className="py-2.5 px-4">Allocated Hours</th>
-                  <th className="py-2.5 px-4">Session Count</th>
-                  <th className="py-2.5 px-4">Timezone</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-border/50">
+        <CardContent className="p-0">
+          {activeTab === 'daily' ? (
+            <Table className="border-0 rounded-none">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-32">Calendar Date</TableHead>
+                  <TableHead>Member</TableHead>
+                  <TableHead>EMS ID</TableHead>
+                  <TableHead>Allocated Minutes</TableHead>
+                  <TableHead>Allocated Hours</TableHead>
+                  <TableHead>Session Count</TableHead>
+                  <TableHead className="text-right">Timezone</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {loadingDaily ? (
-                  <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-500">
+                  <TableRow>
+                    <TableCell colSpan={7} className="py-10 text-center text-xs text-muted-foreground">
                       Loading daily duty allocations...
-                    </td>
-                  </tr>
-                ) : dailyData?.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-500">
+                    </TableCell>
+                  </TableRow>
+                ) : !dailyData || dailyData.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={7} className="py-10 text-center text-xs text-muted-foreground">
                       No daily allocations recorded.
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ) : (
-                  dailyData?.slice(0, 50).map((row, idx) => (
-                    <tr key={idx} className="hover:bg-surface-hover/50">
-                      <td className="py-2.5 px-4 font-mono font-medium text-white">{row.date}</td>
-                      <td className="py-2.5 px-4 text-slate-200">{row.memberName}</td>
-                      <td className="py-2.5 px-4 font-mono text-ems-400">{row.emsId || 'N/A'}</td>
-                      <td className="py-2.5 px-4 font-mono text-slate-300">{row.allocatedMinutes}m</td>
-                      <td className="py-2.5 px-4 font-mono font-semibold text-emerald-400">
-                        {row.allocatedHours}h
-                      </td>
-                      <td className="py-2.5 px-4 text-slate-400">{row.sessionCount}</td>
-                      <td className="py-2.5 px-4 font-mono text-slate-500">{row.timezone}</td>
-                    </tr>
+                  dailyData.slice(0, 50).map((row, idx) => (
+                    <TableRow key={idx}>
+                      <TableCell className="font-mono text-xs font-medium text-foreground">{row.date}</TableCell>
+                      <TableCell className="text-xs text-foreground">{row.memberName}</TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground">{row.emsId || 'N/A'}</TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground">{row.allocatedMinutes}m</TableCell>
+                      <TableCell className="font-mono text-xs font-semibold text-emerald-400">
+                        {row.allocatedHours.toFixed(2)}h
+                      </TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground">{row.sessionCount}</TableCell>
+                      <TableCell className="text-right font-mono text-[10px] text-muted-foreground">{row.timezone}</TableCell>
+                    </TableRow>
                   ))
                 )}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="bg-surface-card border-b border-surface-border text-slate-400 uppercase font-mono tracking-wider">
-                  <th className="py-2.5 px-4">Week Interval</th>
-                  <th className="py-2.5 px-4">Member</th>
-                  <th className="py-2.5 px-4">EMS ID</th>
-                  <th className="py-2.5 px-4">Total Minutes</th>
-                  <th className="py-2.5 px-4">Total Hours</th>
-                  <th className="py-2.5 px-4">Completed Shifts</th>
-                  <th className="py-2.5 px-4">In-Progress Shifts</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-border/50">
+              </TableBody>
+            </Table>
+          ) : (
+            <Table className="border-0 rounded-none">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-36">Week Period (Mon-Sun)</TableHead>
+                  <TableHead>Member</TableHead>
+                  <TableHead>EMS ID</TableHead>
+                  <TableHead>Weekly Total Hours</TableHead>
+                  <TableHead>Completed Shifts</TableHead>
+                  <TableHead className="text-right">Open Sessions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {loadingWeekly ? (
-                  <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-500">
+                  <TableRow>
+                    <TableCell colSpan={6} className="py-10 text-center text-xs text-muted-foreground">
                       Loading weekly duty allocations...
-                    </td>
-                  </tr>
-                ) : weeklyData?.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-500">
+                    </TableCell>
+                  </TableRow>
+                ) : !weeklyData || weeklyData.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="py-10 text-center text-xs text-muted-foreground">
                       No weekly allocations recorded.
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ) : (
-                  weeklyData?.slice(0, 50).map((row, idx) => (
-                    <tr key={idx} className="hover:bg-surface-hover/50">
-                      <td className="py-2.5 px-4 font-mono font-medium text-white">
+                  weeklyData.slice(0, 50).map((row, idx) => (
+                    <TableRow key={idx}>
+                      <TableCell className="font-mono text-xs font-medium text-foreground">
                         {row.weekStart} → {row.weekEnd}
-                      </td>
-                      <td className="py-2.5 px-4 text-slate-200">{row.memberName}</td>
-                      <td className="py-2.5 px-4 font-mono text-ems-400">{row.emsId || 'N/A'}</td>
-                      <td className="py-2.5 px-4 font-mono text-slate-300">{row.totalMinutes}m</td>
-                      <td className="py-2.5 px-4 font-mono font-semibold text-emerald-400">
-                        {row.totalHours}h
-                      </td>
-                      <td className="py-2.5 px-4 text-slate-300">{row.completedSessions}</td>
-                      <td className="py-2.5 px-4 text-slate-400">{row.openSessions}</td>
-                    </tr>
+                      </TableCell>
+                      <TableCell className="text-xs text-foreground">{row.memberName}</TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground">{row.emsId || 'N/A'}</TableCell>
+                      <TableCell className="font-mono text-xs font-semibold text-emerald-400">
+                        {row.totalHours.toFixed(2)}h ({row.totalMinutes}m)
+                      </TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground">{row.completedSessions} shifts</TableCell>
+                      <TableCell className="text-right font-mono text-xs text-muted-foreground">{row.openSessions}</TableCell>
+                    </TableRow>
                   ))
                 )}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 };

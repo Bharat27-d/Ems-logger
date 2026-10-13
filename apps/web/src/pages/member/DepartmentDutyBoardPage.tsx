@@ -18,11 +18,22 @@ import {
   Shield,
 } from 'lucide-react';
 import { api } from '../../api/client';
-import { StatCard } from '../../components/ui/StatCard';
-import { Badge } from '../../components/ui/Badge';
-import { Button } from '../../components/ui/Button';
-import { Modal } from '../../components/ui/Modal';
+import { StatCard } from '../../components/ui/stat-card';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { Modal } from '../../components/ui/modal';
+import { Input } from '../../components/ui/input';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card';
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableHead,
+  TableRow,
+  TableCell,
+} from '../../components/ui/table';
 import { AttendanceSession } from '@ems/shared';
+import { format } from 'date-fns';
 
 export interface DutyBoardMember {
   uid: string;
@@ -58,63 +69,72 @@ export interface DepartmentDutyBoardData {
   members: DutyBoardMember[];
 }
 
-function formatHoursAndMinutes(totalMinutes: number): string {
-  if (totalMinutes <= 0) return '0h 00m';
-  const hours = Math.floor(totalMinutes / 60);
-  const mins = totalMinutes % 60;
-  return `${hours}h ${mins.toString().padStart(2, '0')}m`;
-}
-
-function formatElapsedSeconds(totalSeconds: number): string {
-  const hours = Math.floor(totalSeconds / 3600);
-  const mins = Math.floor((totalSeconds % 3600) / 60);
-  const secs = totalSeconds % 60;
-  return `${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-}
-
 export const DepartmentDutyBoardPage: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'on_duty' | 'off_duty'>('all');
   const [selectedRole, setSelectedRole] = useState<string>('all');
   const [selectedMember, setSelectedMember] = useState<DutyBoardMember | null>(null);
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
-  const [currentTime, setCurrentTime] = useState(Date.now());
+  const [currentTime, setCurrentTime] = useState<number>(Date.now());
 
-  // Live timer tick every second for active shift timers
+  // Real-time ticking interval for live elapsed calculation
   useEffect(() => {
-    const interval = setInterval(() => {
+    const timer = setInterval(() => {
       setCurrentTime(Date.now());
     }, 1000);
-    return () => clearInterval(interval);
+    return () => clearInterval(timer);
   }, []);
 
-  // Fetch duty board data with 15s auto-poll
+  // Fetch department duty board data with 15s auto-polling
   const { data, isLoading, isRefetching, refetch } = useQuery<DepartmentDutyBoardData>({
     queryKey: ['department-duty-board'],
     queryFn: () => api.get<DepartmentDutyBoardData>('/attendance/duty-board'),
     refetchInterval: 15000,
   });
 
-  // Query selected member's recent shift history
-  const { data: memberHistoryData, isLoading: loadingHistory } = useQuery<{ records: AttendanceSession[] }>({
-    queryKey: ['member-recent-shifts', selectedMember?.uid],
-    queryFn: () => api.get<{ records: AttendanceSession[] }>(`/attendance/records?memberUid=${selectedMember?.uid}&limit=10`),
+  // Query selected member's detailed shift history for modal drill-down
+  const { data: memberHistoryData, isLoading: loadingMemberHistory } = useQuery<{
+    records: AttendanceSession[];
+    total: number;
+  }>({
+    queryKey: ['member-history', selectedMember?.uid],
+    queryFn: () => api.get(`/attendance/records?memberUid=${selectedMember?.uid}&limit=10`),
     enabled: !!selectedMember && historyModalOpen,
   });
 
-  const members = data?.members || [];
   const summary = data?.summary;
+  const members = data?.members || [];
 
-  // Extract all unique role names for filter
-  const allRoles = Array.from(new Set(members.flatMap((m) => m.roleNames))).filter(Boolean);
+  // Extract unique roles for dropdown filtering
+  const allRoles = Array.from(
+    new Set(members.flatMap((m) => m.roleNames).filter(Boolean))
+  ).sort();
+
+  // Helper formatting minutes to readable hours
+  const formatHoursAndMinutes = (totalMinutes: number) => {
+    const hours = Math.floor(totalMinutes / 60);
+    const mins = totalMinutes % 60;
+    if (hours === 0 && mins === 0) return '0h 0m';
+    if (hours === 0) return `${mins}m`;
+    return `${hours}h ${mins}m`;
+  };
+
+  const formatElapsedSeconds = (seconds: number) => {
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = seconds % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
 
   // Filter members
   const filteredMembers = members.filter((member) => {
+    const term = searchTerm.toLowerCase();
     const matchesSearch =
-      searchTerm.trim() === '' ||
-      member.displayName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      member.discordUsername.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (member.emsId && member.emsId.toLowerCase().includes(searchTerm.toLowerCase()));
+      !searchTerm ||
+      member.displayName.toLowerCase().includes(term) ||
+      (member.emsId && member.emsId.toLowerCase().includes(term)) ||
+      member.discordUsername.toLowerCase().includes(term) ||
+      member.roleNames.some((r) => r.toLowerCase().includes(term));
 
     const matchesStatus =
       statusFilter === 'all' ||
@@ -136,23 +156,26 @@ export const DepartmentDutyBoardPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-surface-border pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border">
         <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2.5">
-              <Activity className="w-6 h-6 text-ems-500" />
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl font-semibold tracking-tight text-foreground flex items-center gap-2">
+              <Activity className="w-5 h-5 text-primary" />
               Department Duty Board
             </h1>
-            <Badge variant="active" dot className="animate-pulse">
+            <Badge variant="active" dot>
               LIVE MONITOR
             </Badge>
+            <span className="text-[10px] text-amber-400 font-mono font-semibold bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.2 rounded">
+              STAFF COMMAND
+            </span>
           </div>
-          <p className="text-sm text-slate-400 mt-1">
+          <p className="text-xs text-muted-foreground mt-0.5">
             Real-time on-duty status, active shift timers, and department-wide duty hours roster
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <Button
             variant="outline"
             size="sm"
@@ -160,18 +183,18 @@ export const DepartmentDutyBoardPage: React.FC = () => {
             isLoading={isRefetching}
             icon={<RefreshCw className={`w-3.5 h-3.5 ${isRefetching ? 'animate-spin' : ''}`} />}
           >
-            Refresh Data
+            Refresh Roster
           </Button>
         </div>
       </div>
 
       {/* KPI Stat Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <StatCard
           title="Currently On Duty"
           value={summary?.currentlyOnDutyCount ?? 0}
           subtitle="Officers actively clocked in"
-          icon={<Radio className="w-5 h-5" />}
+          icon={<Radio className="w-3.5 h-3.5" />}
           variant={summary && summary.currentlyOnDutyCount > 0 ? 'success' : 'default'}
         />
 
@@ -179,172 +202,175 @@ export const DepartmentDutyBoardPage: React.FC = () => {
           title="Department Hours (Today)"
           value={formatHoursAndMinutes(summary?.totalDepartmentMinutesToday ?? 0)}
           subtitle={`Calendar day (${summary?.reportingTimezone || 'Asia/Kolkata'})`}
-          icon={<Clock className="w-5 h-5 text-ems-400" />}
+          icon={<Clock className="w-3.5 h-3.5" />}
         />
 
         <StatCard
           title="Department Hours (This Week)"
           value={formatHoursAndMinutes(summary?.totalDepartmentMinutesThisWeek ?? 0)}
           subtitle="Monday to Sunday cumulative"
-          icon={<Calendar className="w-5 h-5 text-indigo-400" />}
+          icon={<Calendar className="w-3.5 h-3.5" />}
         />
 
         <StatCard
           title="Active Personnel Roster"
           value={summary?.totalApprovedMembersCount ?? 0}
           subtitle="Approved department members"
-          icon={<Users className="w-5 h-5 text-amber-400" />}
+          icon={<Users className="w-3.5 h-3.5" />}
         />
       </div>
 
       {/* Spotlight: Active Personnel Currently On Duty */}
-      <div className="bg-surface-dark border border-surface-border rounded-xl p-5 shadow-sm">
-        <div className="flex items-center justify-between mb-4">
+      <Card>
+        <CardHeader className="py-3.5 px-5 border-b border-border/60 flex flex-row items-center justify-between space-y-0">
           <div className="flex items-center gap-2">
-            <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
-            <h2 className="text-base font-semibold text-white">Active Duty Units ({onDutyMembers.length})</h2>
+            <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+            <CardTitle className="text-sm font-semibold">
+              Active Duty Units ({onDutyMembers.length})
+            </CardTitle>
           </div>
-          <span className="text-xs text-slate-400 font-mono">
-            Auto-refreshing every 15s
+          <span className="text-[11px] font-mono text-muted-foreground">
+            POLLING: 15s
           </span>
-        </div>
+        </CardHeader>
 
-        {onDutyMembers.length === 0 ? (
-          <div className="text-center py-8 border border-dashed border-slate-800 rounded-lg bg-surface-card/40">
-            <Radio className="w-8 h-8 text-slate-600 mx-auto mb-2" />
-            <p className="text-sm font-medium text-slate-300">No personnel currently clocked in</p>
-            <p className="text-xs text-slate-500 mt-1">Officers will appear here live when they clock in for duty.</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {onDutyMembers.map((member) => {
-              const clockInMs = member.activeSession ? new Date(member.activeSession.clockInAt).getTime() : currentTime;
-              const liveElapsedSec = Math.max(0, Math.floor((currentTime - clockInMs) / 1000));
+        <CardContent className="p-4 sm:p-5">
+          {onDutyMembers.length === 0 ? (
+            <div className="text-center py-8 border border-dashed border-border/80 rounded-md bg-muted/20">
+              <Radio className="w-6 h-6 text-muted-foreground mx-auto mb-2 opacity-50" />
+              <p className="text-xs font-medium text-foreground">No personnel currently clocked in</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">Officers will appear here live when they clock in for duty.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {onDutyMembers.map((member) => {
+                const clockInMs = member.activeSession ? new Date(member.activeSession.clockInAt).getTime() : currentTime;
+                const liveElapsedSec = Math.max(0, Math.floor((currentTime - clockInMs) / 1000));
 
-              return (
-                <div
-                  key={member.uid}
-                  className="bg-surface-card border border-emerald-900/50 hover:border-emerald-700/60 rounded-xl p-4 transition-all shadow-sm flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-3 mb-3">
-                      <div className="flex items-center gap-3">
-                        {member.discordAvatarUrl ? (
-                          <img
-                            src={member.discordAvatarUrl}
-                            alt={member.displayName}
-                            className="w-10 h-10 rounded-full border border-emerald-500/40 object-cover"
-                          />
-                        ) : (
-                          <div className="w-10 h-10 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center font-bold text-white text-xs">
-                            {member.displayName.substring(0, 2).toUpperCase()}
+                return (
+                  <div
+                    key={member.uid}
+                    className="rounded-lg border border-border/80 bg-muted/30 hover:border-border p-3.5 transition-colors flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-3 mb-2.5">
+                        <div className="flex items-center gap-2.5">
+                          {member.discordAvatarUrl ? (
+                            <img
+                              src={member.discordAvatarUrl}
+                              alt={member.displayName}
+                              className="w-9 h-9 rounded-full border border-border object-cover"
+                            />
+                          ) : (
+                            <div className="w-9 h-9 rounded-full bg-secondary border border-border flex items-center justify-center font-semibold text-xs text-foreground">
+                              {member.displayName.substring(0, 2).toUpperCase()}
+                            </div>
+                          )}
+                          <div>
+                            <div className="text-xs font-semibold text-foreground leading-tight">
+                              {member.displayName}
+                            </div>
+                            <div className="text-[11px] font-mono text-muted-foreground">
+                              {member.emsId || 'NO ID'}
+                            </div>
                           </div>
-                        )}
-                        <div>
-                          <div className="text-sm font-bold text-white leading-tight">
-                            {member.displayName}
-                          </div>
-                          <div className="text-xs font-mono font-semibold text-ems-400">
-                            {member.emsId || 'NO ID'}
-                          </div>
+                        </div>
+
+                        <Badge variant="active" dot className="text-[10px] px-2 py-0.5">
+                          ON DUTY
+                        </Badge>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1 mb-3">
+                        {member.roleNames.map((role) => (
+                          <span
+                            key={role}
+                            className="text-[10px] bg-secondary text-secondary-foreground px-1.5 py-0.2 rounded border border-border/60"
+                          >
+                            {role}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Active Timer Box */}
+                    <div className="bg-card border border-border/60 rounded-md p-2 flex items-center justify-between">
+                      <div>
+                        <div className="text-[10px] uppercase font-semibold text-muted-foreground">Current Shift</div>
+                        <div className="font-mono text-sm font-semibold text-emerald-400 flex items-center gap-1.5">
+                          <Timer className="w-3.5 h-3.5 text-emerald-400" />
+                          {formatElapsedSeconds(liveElapsedSec)}
                         </div>
                       </div>
 
-                      <Badge variant="active" dot className="text-[10px] px-2 py-0.5">
-                        ON DUTY
-                      </Badge>
-                    </div>
-
-                    <div className="flex flex-wrap gap-1 mb-3">
-                      {member.roleNames.map((role) => (
-                        <span
-                          key={role}
-                          className="text-[10px] bg-slate-800 text-slate-300 px-1.5 py-0.5 rounded border border-slate-700"
-                        >
-                          {role}
-                        </span>
-                      ))}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleOpenHistory(member)}
+                        className="text-xs h-7 px-2"
+                      >
+                        History <ChevronRight className="w-3 h-3 ml-0.5" />
+                      </Button>
                     </div>
                   </div>
-
-                  {/* Active Timer Box */}
-                  <div className="bg-surface-darkest/70 border border-slate-800 rounded-lg p-2.5 flex items-center justify-between">
-                    <div>
-                      <div className="text-[10px] uppercase font-semibold text-slate-400">Current Shift</div>
-                      <div className="font-mono text-base font-bold text-emerald-400 flex items-center gap-1.5">
-                        <Timer className="w-4 h-4 animate-spin text-emerald-500" style={{ animationDuration: '4s' }} />
-                        {formatElapsedSeconds(liveElapsedSec)}
-                      </div>
-                    </div>
-
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleOpenHistory(member)}
-                      className="text-xs text-slate-400 hover:text-white"
-                    >
-                      History <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
-                    </Button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Department Roster Table */}
-      <div className="bg-surface-dark border border-surface-border rounded-xl shadow-sm overflow-hidden">
-        {/* Table Filters */}
-        <div className="p-4 sm:p-5 border-b border-surface-border bg-surface-card/30 flex flex-col lg:flex-row gap-4 items-stretch lg:items-center justify-between">
-          <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
+      <Card>
+        {/* Table Filters Header */}
+        <CardHeader className="py-3.5 px-5 border-b border-border/60 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between space-y-0">
+          <div className="relative flex-1 max-w-sm">
+            <Input
               type="text"
               placeholder="Search by Officer Name, Callsign, or EMS ID..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full bg-surface-dark border border-surface-border rounded-lg pl-9 pr-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-ems-500"
+              icon={<Search className="w-3.5 h-3.5" />}
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Status Filter */}
-            <div className="flex items-center gap-1 bg-surface-dark border border-surface-border p-1 rounded-lg text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Status Filter Buttons */}
+            <div className="inline-flex rounded-md border border-border p-0.5 bg-muted/40 text-xs">
               <button
                 onClick={() => setStatusFilter('all')}
-                className={`px-2.5 py-1 rounded font-medium transition-colors ${
-                  statusFilter === 'all' ? 'bg-ems-600 text-white font-semibold' : 'text-slate-400 hover:text-white'
+                className={`px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
+                  statusFilter === 'all' ? 'bg-card text-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
                 All Status
               </button>
               <button
                 onClick={() => setStatusFilter('on_duty')}
-                className={`px-2.5 py-1 rounded font-medium transition-colors ${
-                  statusFilter === 'on_duty' ? 'bg-emerald-600 text-white font-semibold' : 'text-slate-400 hover:text-white'
+                className={`px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
+                  statusFilter === 'on_duty' ? 'bg-card text-emerald-400 font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
                 On Duty ({onDutyMembers.length})
               </button>
               <button
                 onClick={() => setStatusFilter('off_duty')}
-                className={`px-2.5 py-1 rounded font-medium transition-colors ${
-                  statusFilter === 'off_duty' ? 'bg-slate-700 text-white font-semibold' : 'text-slate-400 hover:text-white'
+                className={`px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
+                  statusFilter === 'off_duty' ? 'bg-card text-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
-                Off Duty
+                Off Duty ({members.length - onDutyMembers.length})
               </button>
             </div>
 
-            {/* Role Filter */}
+            {/* Role Filter Select */}
             {allRoles.length > 0 && (
               <select
                 value={selectedRole}
                 onChange={(e) => setSelectedRole(e.target.value)}
-                className="bg-surface-dark border border-surface-border text-xs text-white rounded-lg px-3 py-2 focus:outline-none focus:border-ems-500"
+                className="bg-card border border-border rounded-md px-2.5 py-1 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
               >
-                <option value="all">All Roles & Ranks</option>
+                <option value="all">All Roles ({allRoles.length})</option>
                 {allRoles.map((role) => (
                   <option key={role} value={role}>
                     {role}
@@ -353,215 +379,253 @@ export const DepartmentDutyBoardPage: React.FC = () => {
               </select>
             )}
           </div>
-        </div>
+        </CardHeader>
 
-        {/* Members Table */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-surface-border bg-surface-card/60 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                <th className="py-3 px-4">Personnel</th>
-                <th className="py-3 px-4">Roles / Rank</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4">Today's Duty</th>
-                <th className="py-3 px-4">This Week</th>
-                <th className="py-3 px-4">All-Time</th>
-                <th className="py-3 px-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-surface-border text-sm">
+        <CardContent className="p-0">
+          <Table className="border-0 rounded-none">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-48">Officer / Member</TableHead>
+                <TableHead>EMS ID</TableHead>
+                <TableHead>Roles</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Today</TableHead>
+                <TableHead>This Week</TableHead>
+                <TableHead>Lifetime</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {isLoading ? (
-                <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-400">
-                    <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-ems-500" />
-                    Loading department duty records...
-                  </td>
-                </tr>
+                <TableRow>
+                  <TableCell colSpan={8} className="py-10 text-center text-xs text-muted-foreground">
+                    Loading department roster data...
+                  </TableCell>
+                </TableRow>
               ) : filteredMembers.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-400">
-                    No members match the current search or filters.
-                  </td>
-                </tr>
+                <TableRow>
+                  <TableCell colSpan={8} className="py-10 text-center text-xs text-muted-foreground">
+                    No members match the active search or status criteria.
+                  </TableCell>
+                </TableRow>
               ) : (
-                filteredMembers.map((member) => {
-                  return (
-                    <tr
-                      key={member.uid}
-                      className="hover:bg-surface-hover/50 transition-colors group"
-                    >
-                      {/* Member Info */}
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-3">
-                          {member.discordAvatarUrl ? (
-                            <img
-                              src={member.discordAvatarUrl}
-                              alt={member.displayName}
-                              className="w-9 h-9 rounded-full border border-surface-border object-cover"
-                            />
-                          ) : (
-                            <div className="w-9 h-9 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center font-bold text-white text-xs">
-                              {member.displayName.substring(0, 2).toUpperCase()}
-                            </div>
-                          )}
-                          <div>
-                            <div className="font-semibold text-white flex items-center gap-1.5">
-                              {member.displayName}
-                            </div>
-                            <div className="text-xs font-mono font-medium text-ems-400">
-                              {member.emsId || 'PENDING'}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Roles */}
-                      <td className="py-3.5 px-4">
-                        <div className="flex flex-wrap gap-1 max-w-xs">
-                          {member.roleNames.map((role) => (
-                            <span
-                              key={role}
-                              className="text-[11px] bg-surface-card border border-surface-border text-slate-300 px-2 py-0.5 rounded"
-                            >
-                              {role}
-                            </span>
-                          ))}
-                        </div>
-                      </td>
-
-                      {/* Status */}
-                      <td className="py-3.5 px-4">
-                        {member.isOnDuty ? (
-                          <div className="flex items-center gap-2">
-                            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                            <span className="font-semibold text-xs text-emerald-400">ON DUTY</span>
-                          </div>
+                filteredMembers.map((member) => (
+                  <TableRow key={member.uid}>
+                    {/* Officer Name & Avatar */}
+                    <TableCell>
+                      <div className="flex items-center gap-2.5">
+                        {member.discordAvatarUrl ? (
+                          <img
+                            src={member.discordAvatarUrl}
+                            alt={member.displayName}
+                            className="w-7 h-7 rounded-full border border-border object-cover shrink-0"
+                          />
                         ) : (
-                          <span className="text-xs text-slate-400">OFF DUTY</span>
-                        )}
-                      </td>
-
-                      {/* Today */}
-                      <td className="py-3.5 px-4 font-mono font-semibold text-slate-200">
-                        {formatHoursAndMinutes(member.dutyMinutesToday)}
-                      </td>
-
-                      {/* Weekly */}
-                      <td className="py-3.5 px-4">
-                        <div>
-                          <div className="font-mono font-bold text-white text-sm">
-                            {formatHoursAndMinutes(member.dutyMinutesThisWeek)}
+                          <div className="w-7 h-7 rounded-full bg-secondary border border-border flex items-center justify-center font-semibold text-[10px] text-foreground shrink-0">
+                            {member.displayName.substring(0, 2).toUpperCase()}
                           </div>
-                          {/* Visual progress bar towards 10h weekly standard requirement */}
-                          <div className="w-24 bg-surface-darkest rounded-full h-1.5 mt-1 overflow-hidden border border-slate-800">
-                            <div
-                              className="bg-ems-500 h-full rounded-full"
-                              style={{ width: `${Math.min(100, (member.dutyMinutesThisWeek / 600) * 100)}%` }}
-                            />
+                        )}
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-foreground truncate">
+                            {member.displayName}
+                          </div>
+                          <div className="text-[10px] text-muted-foreground truncate">
+                            @{member.discordUsername}
                           </div>
                         </div>
-                      </td>
+                      </div>
+                    </TableCell>
 
-                      {/* All-Time */}
-                      <td className="py-3.5 px-4 font-mono text-slate-400 text-xs">
+                    {/* EMS ID */}
+                    <TableCell className="font-mono text-xs font-medium text-foreground">
+                      {member.emsId || <span className="text-muted-foreground italic">None</span>}
+                    </TableCell>
+
+                    {/* Roles */}
+                    <TableCell>
+                      <div className="flex flex-wrap gap-1 max-w-[180px]">
+                        {member.roleNames.map((role) => (
+                          <span
+                            key={role}
+                            className="text-[10px] bg-secondary text-secondary-foreground px-1.5 py-0.2 rounded border border-border/50"
+                          >
+                            {role}
+                          </span>
+                        ))}
+                      </div>
+                    </TableCell>
+
+                    {/* Duty Status */}
+                    <TableCell>
+                      {member.isOnDuty ? (
+                        <Badge variant="active" dot className="text-[10px]">
+                          ON DUTY
+                        </Badge>
+                      ) : (
+                        <Badge variant="neutral" className="text-[10px]">
+                          OFF DUTY
+                        </Badge>
+                      )}
+                    </TableCell>
+
+                    {/* Today Hours */}
+                    <TableCell className="font-mono text-xs text-foreground font-medium">
+                      {formatHoursAndMinutes(member.dutyMinutesToday)}
+                    </TableCell>
+
+                    {/* This Week Hours */}
+                    <TableCell>
+                      <div className="space-y-1">
+                        <div className="font-mono text-xs text-foreground font-medium">
+                          {formatHoursAndMinutes(member.dutyMinutesThisWeek)}
+                        </div>
+                        {/* Compact 15-hour compliance progress bar */}
+                        <div className="w-20 bg-secondary rounded-full h-1 overflow-hidden border border-border/40">
+                          <div
+                            className={`h-full ${
+                              member.dutyMinutesThisWeek >= 900
+                                ? 'bg-emerald-400'
+                                : member.dutyMinutesThisWeek >= 450
+                                ? 'bg-amber-400'
+                                : 'bg-primary'
+                            }`}
+                            style={{
+                              width: `${Math.min(100, Math.round((member.dutyMinutesThisWeek / 900) * 100))}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </TableCell>
+
+                    {/* Lifetime Completed Hours */}
+                    <TableCell>
+                      <div className="font-mono text-xs text-foreground">
                         {formatHoursAndMinutes(member.dutyMinutesAllTime)}
-                      </td>
+                      </div>
+                      <div className="text-[10px] text-muted-foreground">
+                        {member.totalShiftsCount} shifts
+                      </div>
+                    </TableCell>
 
-                      {/* Actions */}
-                      <td className="py-3.5 px-4 text-right">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleOpenHistory(member)}
-                          className="text-xs"
-                          icon={<Eye className="w-3.5 h-3.5" />}
-                        >
-                          View History
-                        </Button>
-                      </td>
-                    </tr>
-                  );
-                })
+                    {/* Actions */}
+                    <TableCell className="text-right">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleOpenHistory(member)}
+                        className="text-xs h-7 px-2"
+                      >
+                        <Eye className="w-3.5 h-3.5 mr-1" /> View
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))
               )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
-      {/* Member History Modal */}
-      {selectedMember && (
-        <Modal
-          isOpen={historyModalOpen}
-          onClose={() => setHistoryModalOpen(false)}
-          title={`Shift History — ${selectedMember.displayName} (${selectedMember.emsId || 'No ID'})`}
-        >
-          <div className="space-y-4">
-            <div className="grid grid-cols-3 gap-2 bg-surface-card p-3 rounded-lg text-center">
+      {/* Drill-down Member Shift History Modal */}
+      <Modal
+        isOpen={historyModalOpen}
+        onClose={() => setHistoryModalOpen(false)}
+        title={selectedMember ? `${selectedMember.displayName} — Attendance History` : 'Attendance History'}
+        description={`EMS ID: ${selectedMember?.emsId || 'N/A'} • Showing recent verified duty sessions`}
+        maxWidth="2xl"
+      >
+        <div className="space-y-4">
+          {/* Member KPI Summary Strip */}
+          {selectedMember && (
+            <div className="grid grid-cols-3 gap-2.5 p-3 rounded-md bg-muted/40 border border-border text-center text-xs">
               <div>
-                <div className="text-[10px] text-slate-400 uppercase">Today</div>
-                <div className="text-sm font-bold font-mono text-white">
+                <div className="text-[10px] uppercase font-semibold text-muted-foreground">Today</div>
+                <div className="font-mono font-bold text-foreground text-sm mt-0.5">
                   {formatHoursAndMinutes(selectedMember.dutyMinutesToday)}
                 </div>
               </div>
               <div>
-                <div className="text-[10px] text-slate-400 uppercase">This Week</div>
-                <div className="text-sm font-bold font-mono text-ems-400">
+                <div className="text-[10px] uppercase font-semibold text-muted-foreground">This Week</div>
+                <div className="font-mono font-bold text-emerald-400 text-sm mt-0.5">
                   {formatHoursAndMinutes(selectedMember.dutyMinutesThisWeek)}
                 </div>
               </div>
               <div>
-                <div className="text-[10px] text-slate-400 uppercase">Completed Shifts</div>
-                <div className="text-sm font-bold font-mono text-white">
-                  {selectedMember.totalShiftsCount}
+                <div className="text-[10px] uppercase font-semibold text-muted-foreground">All-Time</div>
+                <div className="font-mono font-bold text-foreground text-sm mt-0.5">
+                  {formatHoursAndMinutes(selectedMember.dutyMinutesAllTime)}
                 </div>
               </div>
             </div>
+          )}
 
-            <div className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
-              Recent Attendance Records
-            </div>
-
-            {loadingHistory ? (
-              <div className="py-6 text-center text-slate-400 text-xs">
-                <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-ems-500" />
-                Fetching session records...
-              </div>
-            ) : memberHistoryData?.records && memberHistoryData.records.length > 0 ? (
-              <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-                {memberHistoryData.records.map((session) => (
-                  <div
-                    key={session.id}
-                    className="p-3 bg-surface-card/60 border border-surface-border rounded-lg flex items-center justify-between text-xs"
-                  >
-                    <div>
-                      <div className="text-slate-200 font-medium">
-                        {new Date(session.clockInAt).toLocaleDateString()} — {new Date(session.clockInAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </div>
-                      <div className="text-[11px] text-slate-400">
-                        {session.clockOutAt
-                          ? `Out: ${new Date(session.clockOutAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-                          : 'Currently In Progress'}
-                      </div>
-                    </div>
-
-                    <div className="text-right">
-                      <span className="font-mono font-bold text-white">
-                        {session.durationSeconds !== null
-                          ? formatHoursAndMinutes(Math.round(session.durationSeconds / 60))
-                          : 'ACTIVE'}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="text-center py-6 text-slate-500 text-xs">
-                No recorded shifts found for this member yet.
-              </div>
-            )}
+          {/* Shifts Table */}
+          <div className="overflow-x-auto rounded-md border border-border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Date</TableHead>
+                  <TableHead>Clock In</TableHead>
+                  <TableHead>Clock Out</TableHead>
+                  <TableHead>Duration</TableHead>
+                  <TableHead className="text-right">Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {loadingMemberHistory ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="py-6 text-center text-xs text-muted-foreground">
+                      Loading attendance records...
+                    </TableCell>
+                  </TableRow>
+                ) : !memberHistoryData?.records || memberHistoryData.records.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="py-6 text-center text-xs text-muted-foreground">
+                      No duty sessions recorded yet for this officer.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  memberHistoryData.records.map((session) => (
+                    <TableRow key={session.id}>
+                      <TableCell className="text-xs text-foreground font-medium">
+                        {format(new Date(session.clockInAt), 'yyyy-MM-dd')}
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground font-mono">
+                        {format(new Date(session.clockInAt), 'HH:mm:ss')}
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground font-mono">
+                        {session.clockOutAt ? format(new Date(session.clockOutAt), 'HH:mm:ss') : '—'}
+                      </TableCell>
+                      <TableCell className="text-xs font-mono font-medium text-foreground">
+                        {session.durationSeconds
+                          ? `${(session.durationSeconds / 3600).toFixed(2)}h (${Math.floor(session.durationSeconds / 60)}m)`
+                          : 'In Progress'}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {session.status === 'in_progress' ? (
+                          <Badge variant="active" dot className="text-[10px]">
+                            ACTIVE
+                          </Badge>
+                        ) : (
+                          <Badge variant="neutral" className="text-[10px]">
+                            COMPLETED
+                          </Badge>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
           </div>
-        </Modal>
-      )}
+
+          <div className="flex justify-end pt-2 border-t border-border">
+            <Button variant="outline" size="sm" onClick={() => setHistoryModalOpen(false)}>
+              Close
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

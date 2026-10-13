@@ -10,9 +10,19 @@ import {
   Search,
 } from 'lucide-react';
 import { api } from '../../api/client';
-import { Button } from '../../components/ui/Button';
-import { Badge } from '../../components/ui/Badge';
-import { Modal } from '../../components/ui/Modal';
+import { Button } from '../../components/ui/button';
+import { Badge } from '../../components/ui/badge';
+import { Modal } from '../../components/ui/modal';
+import { Input } from '../../components/ui/input';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card';
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableHead,
+  TableRow,
+  TableCell,
+} from '../../components/ui/table';
 import { AccountRequest, Role } from '@ems/shared';
 import { format } from 'date-fns';
 
@@ -106,127 +116,134 @@ export const AccountRequestsPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border">
         <div>
-          <h1 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
-            <UserCheck className="w-5 h-5 text-ems-500" />
-            <span>Account Onboarding Requests</span>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground flex items-center gap-2">
+            <UserCheck className="w-5 h-5 text-primary" />
+            Account Onboarding Requests
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-muted-foreground mt-0.5">
             Vet new Discord personnel, allocate unique EMS IDs, and grant initial department roles
           </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Badge variant="outline" className="font-mono text-xs">
+            {filteredRequests?.length || 0} CANDIDATES
+          </Badge>
         </div>
       </div>
 
       {/* Toolbar */}
-      <div className="bg-surface-dark border border-surface-border rounded-xl p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1.5 text-xs text-slate-400 font-medium">
-            <Filter className="w-3.5 h-3.5" />
-            <span>Filter:</span>
+      <Card>
+        <CardContent className="p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
+              <Filter className="w-3.5 h-3.5" />
+              <span>Status:</span>
+            </div>
+
+            <div className="inline-flex rounded-md border border-border p-0.5 bg-muted/40 text-xs">
+              {['pending', 'approved', 'rejected', 'all'].map((st) => (
+                <button
+                  key={st}
+                  onClick={() => setStatusFilter(st)}
+                  className={`px-3 py-1 rounded text-xs font-medium capitalize transition-colors cursor-pointer ${
+                    statusFilter === st
+                      ? 'bg-card text-foreground font-semibold shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="flex rounded-lg bg-surface-card p-0.5 border border-surface-border text-xs">
-            {['pending', 'approved', 'rejected', 'all'].map((st) => (
-              <button
-                key={st}
-                onClick={() => setStatusFilter(st)}
-                className={`px-3 py-1 rounded-md font-medium capitalize transition-colors ${
-                  statusFilter === st
-                    ? 'bg-ems-600 text-white font-semibold'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                {st}
-              </button>
-            ))}
+          <div className="relative w-full sm:w-64">
+            <Input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search candidate name or Discord ID..."
+              icon={<Search className="w-3.5 h-3.5" />}
+            />
           </div>
-        </div>
-
-        <div className="relative w-full sm:w-64">
-          <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search candidate name or Discord ID..."
-            className="w-full pl-9 pr-3 py-1.5 bg-surface-card border border-surface-border rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-ems-500"
-          />
-        </div>
-      </div>
+        </CardContent>
+      </Card>
 
       {/* Requests Table */}
-      <div className="bg-surface-dark border border-surface-border rounded-xl shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="bg-surface-card border-b border-surface-border text-slate-400 uppercase font-mono tracking-wider">
-                <th className="py-3 px-4">Applicant</th>
-                <th className="py-3 px-4">Discord ID</th>
-                <th className="py-3 px-4">Submission Date</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4">Reviewer</th>
-                <th className="py-3 px-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-surface-border/50">
+      <Card>
+        <CardContent className="p-0">
+          <Table className="border-0 rounded-none">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-48">Applicant</TableHead>
+                <TableHead>Discord ID</TableHead>
+                <TableHead>Submitted At</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Reviewer</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {isLoading ? (
-                <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-500">
+                <TableRow>
+                  <TableCell colSpan={6} className="py-10 text-center text-xs text-muted-foreground">
                     Retrieving onboarding requests...
-                  </td>
-                </tr>
-              ) : filteredRequests?.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-500">
+                  </TableCell>
+                </TableRow>
+              ) : !filteredRequests || filteredRequests.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="py-10 text-center text-xs text-muted-foreground">
                     No account requests matching the criteria.
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ) : (
-                filteredRequests?.map((req) => (
-                  <tr key={req.id} className="hover:bg-surface-hover/50 transition-colors">
-                    <td className="py-3 px-4">
-                      <div className="flex items-center gap-3">
+                filteredRequests.map((req) => (
+                  <TableRow key={req.id}>
+                    <TableCell>
+                      <div className="flex items-center gap-2.5">
                         {req.discordAvatarUrl ? (
                           <img
                             src={req.discordAvatarUrl}
                             alt={req.requestedDisplayName}
-                            className="w-8 h-8 rounded-full border border-surface-border object-cover"
+                            className="w-7 h-7 rounded-full border border-border object-cover shrink-0"
                           />
                         ) : (
-                          <div className="w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center font-bold text-xs text-white">
+                          <div className="w-7 h-7 rounded-full bg-secondary border border-border flex items-center justify-center font-semibold text-[10px] text-foreground shrink-0">
                             {req.requestedDisplayName?.substring(0, 2).toUpperCase() || 'EM'}
                           </div>
                         )}
                         <div>
-                          <div className="font-medium text-white">{req.requestedDisplayName}</div>
-                          <div className="text-[11px] text-slate-400">@{req.discordUsername}</div>
+                          <div className="font-medium text-xs text-foreground">{req.requestedDisplayName}</div>
+                          <div className="text-[10px] text-muted-foreground">@{req.discordUsername}</div>
                         </div>
                       </div>
-                    </td>
-                    <td className="py-3 px-4 font-mono text-slate-300">
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-muted-foreground">
                       {req.discordUserId}
-                    </td>
-                    <td className="py-3 px-4 text-slate-300">
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
                       {format(new Date(req.requestedAt), 'yyyy-MM-dd HH:mm')}
-                    </td>
-                    <td className="py-3 px-4">
+                    </TableCell>
+                    <TableCell>
                       {req.status === 'approved' ? (
-                        <Badge variant="success">APPROVED</Badge>
+                        <Badge variant="success" className="text-[10px]">APPROVED</Badge>
                       ) : req.status === 'rejected' ? (
-                        <Badge variant="danger">REJECTED</Badge>
+                        <Badge variant="danger" className="text-[10px]">REJECTED</Badge>
                       ) : (
-                        <Badge variant="warning" dot>
+                        <Badge variant="warning" dot className="text-[10px]">
                           PENDING
                         </Badge>
                       )}
-                    </td>
-                    <td className="py-3 px-4 text-slate-400">
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
                       {req.reviewerName ? (
                         <div>
-                          <span className="text-white">{req.reviewerName}</span>
+                          <span className="text-foreground font-medium">{req.reviewerName}</span>
                           {req.reviewNotes && (
-                            <span className="block text-[10px] text-slate-500 truncate max-w-xs">
+                            <span className="block text-[10px] text-muted-foreground truncate max-w-xs">
                               {req.reviewNotes}
                             </span>
                           )}
@@ -234,114 +251,116 @@ export const AccountRequestsPage: React.FC = () => {
                       ) : (
                         '—'
                       )}
-                    </td>
-                    <td className="py-3 px-4 text-right">
+                    </TableCell>
+                    <TableCell className="text-right">
                       {req.status === 'pending' && (
-                        <div className="flex items-center justify-end gap-2">
+                        <div className="flex items-center justify-end gap-1.5">
                           <Button
-                            variant="primary"
+                            variant="default"
                             size="sm"
                             onClick={() => openApprove(req)}
-                            icon={<CheckCircle className="w-3.5 h-3.5" />}
+                            className="h-7 px-2.5 text-xs"
                           >
-                            Approve
+                            <CheckCircle className="w-3.5 h-3.5 mr-1" /> Approve
                           </Button>
                           <Button
-                            variant="outline"
+                            variant="destructive"
                             size="sm"
                             onClick={() => openReject(req)}
-                            icon={<XCircle className="w-3.5 h-3.5 text-rose-400" />}
+                            className="h-7 px-2.5 text-xs"
                           >
-                            Reject
+                            <XCircle className="w-3.5 h-3.5 mr-1" /> Reject
                           </Button>
                         </div>
                       )}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))
               )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
-      {/* Approval Modal */}
+      {/* Approve Modal */}
       <Modal
         isOpen={approveModalOpen}
         onClose={() => setApproveModalOpen(false)}
-        title="Approve Member Onboarding"
-        description={`Grant departmental clearance to ${selectedRequest?.requestedDisplayName}`}
+        title="Approve Onboarding Request"
+        description={`Approving ${selectedRequest?.requestedDisplayName}. Allocate EMS ID and assign department roles.`}
       >
         <div className="space-y-4">
           {actionError && (
-            <div className="p-3 bg-rose-950/80 border border-rose-800 rounded-lg text-xs text-rose-300 flex items-center gap-2">
+            <div className="p-3 bg-destructive/15 border border-destructive/30 rounded-md text-xs text-destructive flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{actionError}</span>
             </div>
           )}
 
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">
-              Select Initial Role
+          <div className="space-y-1">
+            <label className="block text-xs font-medium text-foreground">
+              EMS ID Override (Leave blank to auto-generate)
             </label>
-            <select
-              value={selectedRoleIds[0] || 'role_ems_member'}
-              onChange={(e) => setSelectedRoleIds([e.target.value])}
-              className="w-full px-3 py-2 bg-surface-card border border-surface-border rounded-lg text-xs text-white focus:outline-none focus:border-ems-500"
-            >
-              {roles?.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name} {r.isSystemRole ? '(System Role)' : ''}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">
-              Custom EMS ID Override (Optional)
-            </label>
-            <input
+            <Input
               type="text"
+              placeholder="e.g. EMS-104 (optional auto-increment)"
               value={customEmsId}
               onChange={(e) => setCustomEmsId(e.target.value)}
-              placeholder="Leave empty for auto-incremented EMS ID (e.g. EMS-0001)"
-              className="w-full px-3 py-2 bg-surface-card border border-surface-border rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-ems-500 font-mono"
             />
-            <p className="text-[11px] text-slate-500 mt-1">
-              Format: EMS-XXXX. If omitted, next sequential ID will be safely allocated.
-            </p>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">
-              Review Notes (Audit Record)
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-foreground">
+              Initial Assigned Roles
             </label>
-            <textarea
-              rows={2}
+            <div className="space-y-1.5 max-h-40 overflow-y-auto p-2 border border-border rounded-md bg-muted/20">
+              {roles?.map((r) => (
+                <label key={r.id} className="flex items-center gap-2 text-xs text-foreground cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={selectedRoleIds.includes(r.id)}
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        setSelectedRoleIds([...selectedRoleIds, r.id]);
+                      } else {
+                        setSelectedRoleIds(selectedRoleIds.filter((id) => id !== r.id));
+                      }
+                    }}
+                    className="rounded border-border text-primary focus:ring-ring"
+                  />
+                  <span>{r.name}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <label className="block text-xs font-medium text-foreground">
+              Approval Notes (Optional internal record)
+            </label>
+            <Input
+              type="text"
+              placeholder="e.g. Recruited via Discord academy vetting"
               value={reviewNotes}
               onChange={(e) => setReviewNotes(e.target.value)}
-              placeholder="e.g. Completed initial academy vetting and orientation."
-              className="w-full px-3 py-2 bg-surface-card border border-surface-border rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-ems-500"
             />
           </div>
 
-          <div className="flex justify-end gap-3 pt-2">
-            <Button variant="secondary" size="sm" onClick={() => setApproveModalOpen(false)}>
+          <div className="flex justify-end gap-2 pt-2 border-t border-border">
+            <Button variant="outline" size="sm" onClick={() => setApproveModalOpen(false)}>
               Cancel
             </Button>
             <Button
-              variant="primary"
+              variant="default"
               size="sm"
               isLoading={approveMutation.isPending}
               onClick={() =>
                 approveMutation.mutate({
-                  initialRoleIds: selectedRoleIds,
+                  roleIds: selectedRoleIds,
                   customEmsId: customEmsId.trim() || undefined,
                   reviewNotes: reviewNotes.trim() || undefined,
                 })
               }
-              icon={<CheckCircle className="w-4 h-4" />}
             >
               Confirm Approval
             </Button>
@@ -349,50 +368,48 @@ export const AccountRequestsPage: React.FC = () => {
         </div>
       </Modal>
 
-      {/* Rejection Modal */}
+      {/* Reject Modal */}
       <Modal
         isOpen={rejectModalOpen}
         onClose={() => setRejectModalOpen(false)}
-        title="Reject Account Request"
-        description={`Provide mandatory rejection justification for ${selectedRequest?.requestedDisplayName}`}
+        title="Reject Onboarding Request"
+        description={`Rejecting application for ${selectedRequest?.requestedDisplayName}.`}
       >
         <div className="space-y-4">
           {actionError && (
-            <div className="p-3 bg-rose-950/80 border border-rose-800 rounded-lg text-xs text-rose-300 flex items-center gap-2">
+            <div className="p-3 bg-destructive/15 border border-destructive/30 rounded-md text-xs text-destructive flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{actionError}</span>
             </div>
           )}
 
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">
-              Rejection Reason (Visible to applicant)
+          <div className="space-y-1">
+            <label className="block text-xs font-medium text-foreground">
+              Rejection Reason (Will be displayed to candidate upon login)
             </label>
             <textarea
               rows={3}
               value={reviewNotes}
               onChange={(e) => setReviewNotes(e.target.value)}
-              placeholder="e.g. Did not meet minimum department prerequisite hours or failed background check."
-              className="w-full px-3 py-2 bg-surface-card border border-surface-border rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-ems-500"
+              placeholder="e.g. Failed department recruitment background check or invalid roleplay name"
               required
+              className="w-full px-3 py-2 bg-background/50 border border-input rounded-md text-xs text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-1 focus:ring-ring"
             />
           </div>
 
-          <div className="flex justify-end gap-3 pt-2">
-            <Button variant="secondary" size="sm" onClick={() => setRejectModalOpen(false)}>
+          <div className="flex justify-end gap-2 pt-2 border-t border-border">
+            <Button variant="outline" size="sm" onClick={() => setRejectModalOpen(false)}>
               Cancel
             </Button>
             <Button
-              variant="danger"
+              variant="destructive"
               size="sm"
               isLoading={rejectMutation.isPending}
-              disabled={!reviewNotes.trim()}
               onClick={() =>
                 rejectMutation.mutate({
-                  reviewNotes: reviewNotes.trim(),
+                  reviewNotes: reviewNotes.trim() || 'Application rejected by administration',
                 })
               }
-              icon={<XCircle className="w-4 h-4" />}
             >
               Confirm Rejection
             </Button>

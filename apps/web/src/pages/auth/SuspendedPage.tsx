@@ -1,7 +1,8 @@
 import React from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { ShieldBan, LogOut } from 'lucide-react';
-import { Button } from '../../components/ui/Button';
+import { Button } from '../../components/ui/button';
+import { Card, CardContent } from '../../components/ui/card';
 import { useAuth } from '../../contexts/AuthContext';
 
 export const SuspendedPage: React.FC = () => {
@@ -16,29 +17,38 @@ export const SuspendedPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-surface-darkest flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-surface-dark border border-rose-900/60 rounded-2xl p-6 sm:p-8 shadow-2xl text-center">
-        <div className="w-14 h-14 bg-rose-950/80 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-rose-800">
-          <ShieldBan className="w-8 h-8 text-rose-400" />
-        </div>
-        <h1 className="text-xl font-bold text-white tracking-tight">Account Suspended</h1>
-        <p className="text-xs text-slate-400 mt-2 leading-relaxed">
-          Your EMS department credentials have been suspended by an administrator. All active duty privileges are temporarily or permanently revoked.
-        </p>
-
-        {reason && (
-          <div className="mt-4 p-3 bg-surface-card border border-rose-900/40 rounded-xl text-xs text-rose-300 text-left">
-            <span className="font-semibold text-rose-400 block mb-1">Administrative Note:</span>
-            {decodeURIComponent(reason)}
+    <div className="min-h-screen bg-background flex items-center justify-center p-4">
+      <Card className="w-full max-w-sm border-destructive/30 text-center shadow-sm">
+        <CardContent className="p-6 space-y-4">
+          <div className="w-12 h-12 bg-destructive/10 border border-destructive/20 rounded-lg flex items-center justify-center mx-auto text-destructive">
+            <ShieldBan className="w-6 h-6" />
           </div>
-        )}
+          <div className="space-y-1">
+            <h1 className="text-lg font-semibold text-foreground tracking-tight">Account Suspended</h1>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Your EMS department credentials have been suspended by an administrator. Active duty privileges are revoked.
+            </p>
+          </div>
 
-        <div className="mt-6">
-          <Button onClick={handleSignOut} variant="secondary" className="w-full text-xs" icon={<LogOut className="w-4 h-4" />}>
-            Sign Out
-          </Button>
-        </div>
-      </div>
+          {reason && (
+            <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-md text-xs text-destructive text-left">
+              <span className="font-semibold block mb-0.5">Administrative Note:</span>
+              {decodeURIComponent(reason)}
+            </div>
+          )}
+
+          <div className="pt-2">
+            <Button
+              onClick={handleSignOut}
+              variant="outline"
+              className="w-full text-xs"
+              icon={<LogOut className="w-3.5 h-3.5" />}
+            >
+              Sign Out
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 };

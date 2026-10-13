@@ -1,7 +1,8 @@
 import React from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { XCircle, LogOut } from 'lucide-react';
-import { Button } from '../../components/ui/Button';
+import { Button } from '../../components/ui/button';
+import { Card, CardContent } from '../../components/ui/card';
 import { useAuth } from '../../contexts/AuthContext';
 
 export const RejectedPage: React.FC = () => {
@@ -16,29 +17,38 @@ export const RejectedPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-surface-darkest flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-surface-dark border border-surface-border rounded-2xl p-6 sm:p-8 shadow-2xl text-center">
-        <div className="w-14 h-14 bg-rose-950/80 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-rose-800">
-          <XCircle className="w-8 h-8 text-rose-400" />
-        </div>
-        <h1 className="text-xl font-bold text-white tracking-tight">Access Request Declined</h1>
-        <p className="text-xs text-slate-400 mt-2 leading-relaxed">
-          Your application for EMS department access was reviewed and declined by department command.
-        </p>
-
-        {reason && (
-          <div className="mt-4 p-3 bg-surface-card border border-surface-border rounded-xl text-xs text-slate-300 text-left">
-            <span className="font-semibold text-rose-400 block mb-1">Reason:</span>
-            {decodeURIComponent(reason)}
+    <div className="min-h-screen bg-background flex items-center justify-center p-4">
+      <Card className="w-full max-w-sm border-border text-center shadow-sm">
+        <CardContent className="p-6 space-y-4">
+          <div className="w-12 h-12 bg-destructive/10 border border-destructive/20 rounded-lg flex items-center justify-center mx-auto text-destructive">
+            <XCircle className="w-6 h-6" />
           </div>
-        )}
+          <div className="space-y-1">
+            <h1 className="text-lg font-semibold text-foreground tracking-tight">Access Request Declined</h1>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Your application for EMS department access was reviewed and declined by department command.
+            </p>
+          </div>
 
-        <div className="mt-6">
-          <Button onClick={handleSignOut} variant="secondary" className="w-full text-xs" icon={<LogOut className="w-4 h-4" />}>
-            Return to Login
-          </Button>
-        </div>
-      </div>
+          {reason && (
+            <div className="p-3 bg-muted/40 border border-border rounded-md text-xs text-muted-foreground text-left">
+              <span className="font-semibold text-foreground block mb-0.5">Reason:</span>
+              {decodeURIComponent(reason)}
+            </div>
+          )}
+
+          <div className="pt-2">
+            <Button
+              onClick={handleSignOut}
+              variant="outline"
+              className="w-full text-xs"
+              icon={<LogOut className="w-3.5 h-3.5" />}
+            >
+              Return to Login
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 };

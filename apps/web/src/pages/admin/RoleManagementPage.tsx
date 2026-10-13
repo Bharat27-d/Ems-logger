@@ -9,9 +9,11 @@ import {
   Lock,
 } from 'lucide-react';
 import { api } from '../../api/client';
-import { Button } from '../../components/ui/Button';
-import { Badge } from '../../components/ui/Badge';
-import { Modal } from '../../components/ui/Modal';
+import { Button } from '../../components/ui/button';
+import { Badge } from '../../components/ui/badge';
+import { Modal } from '../../components/ui/modal';
+import { Input } from '../../components/ui/input';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card';
 import { Role, Permission } from '@ems/shared';
 
 export const RoleManagementPage: React.FC = () => {
@@ -99,78 +101,76 @@ export const RoleManagementPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border">
         <div>
-          <h1 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
-            <Shield className="w-5 h-5 text-ems-500" />
-            <span>Role-Based Access Control</span>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground flex items-center gap-2">
+            <Shield className="w-5 h-5 text-primary" />
+            Role-Based Access Control
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-muted-foreground mt-0.5">
             Configure department roles, assign capability matrices, and manage granular permissions
           </p>
         </div>
 
-        <Button onClick={openCreate} variant="primary" size="sm" icon={<Plus className="w-4 h-4" />}>
+        <Button onClick={openCreate} variant="default" size="sm" icon={<Plus className="w-4 h-4" />}>
           Create Custom Role
         </Button>
       </div>
 
       {/* Roles Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
         {loadingRoles ? (
-          <div className="col-span-full py-12 text-center text-slate-500 text-xs">
+          <div className="col-span-full py-12 text-center text-muted-foreground text-xs">
             Loading roles and permissions...
           </div>
         ) : (
           roles?.map((role) => (
-            <div
-              key={role.id}
-              className="bg-surface-dark border border-surface-border rounded-xl p-5 shadow-sm flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-start justify-between gap-2 mb-2">
-                  <h3 className="font-semibold text-white text-base">{role.name}</h3>
+            <Card key={role.id} className="flex flex-col justify-between">
+              <CardHeader className="p-4 pb-3">
+                <div className="flex items-start justify-between gap-2 mb-1.5">
+                  <h3 className="font-semibold text-foreground text-sm">{role.name}</h3>
                   {role.isSystemRole ? (
-                    <Badge variant="neutral" className="gap-1">
+                    <Badge variant="neutral" className="gap-1 text-[10px]">
                       <Lock className="w-2.5 h-2.5" /> SYSTEM
                     </Badge>
                   ) : (
-                    <Badge variant="info">CUSTOM</Badge>
+                    <Badge variant="info" className="text-[10px]">CUSTOM</Badge>
                   )}
                 </div>
 
-                <p className="text-xs text-slate-400 mb-4 line-clamp-2">
+                <p className="text-xs text-muted-foreground line-clamp-2">
                   {role.description}
                 </p>
+              </CardHeader>
 
-                <div className="text-[11px] font-mono text-slate-500 mb-3">
+              <CardContent className="p-4 pt-0 space-y-3">
+                <div className="text-[10px] font-mono text-muted-foreground">
                   ID: {role.id}
                 </div>
 
-                <div className="flex items-center gap-2 text-xs text-slate-300 font-medium pb-4 border-b border-surface-border">
+                <div className="flex items-center justify-between text-xs text-muted-foreground pt-2.5 border-t border-border/60">
                   <span>Granted Permissions:</span>
-                  <span className="font-mono text-ems-400 font-bold">
+                  <span className="font-mono text-foreground font-semibold">
                     {role.permissionIds?.length || 0}
                   </span>
                 </div>
-              </div>
 
-              <div className="pt-4 flex items-center justify-between">
-                <span className="text-[11px] text-slate-500">
-                  {role.isActive ? 'Active' : 'Deactivated'}
-                </span>
+                <div className="pt-2 border-t border-border/60 flex items-center justify-between">
+                  <span className="text-[10px] text-muted-foreground">
+                    {role.isActive ? 'Active' : 'Deactivated'}
+                  </span>
 
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => openEdit(role)}
-                  icon={<Edit className="w-3.5 h-3.5" />}
-                  className="text-xs"
-                >
-                  Edit Role
-                </Button>
-              </div>
-            </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => openEdit(role)}
+                    className="text-xs h-7 px-2"
+                  >
+                    <Edit className="w-3.5 h-3.5 mr-1" /> Edit
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
           ))
         )}
       </div>
@@ -185,60 +185,58 @@ export const RoleManagementPage: React.FC = () => {
       >
         <div className="space-y-4">
           {actionError && (
-            <div className="p-3 bg-rose-950/80 border border-rose-800 rounded-lg text-xs text-rose-300 flex items-center gap-2">
+            <div className="p-3 bg-destructive/15 border border-destructive/30 rounded-md text-xs text-destructive flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{actionError}</span>
             </div>
           )}
 
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">Role Name</label>
-            <input
+          <div className="space-y-1">
+            <label className="block text-xs font-medium text-foreground">Role Name</label>
+            <Input
               type="text"
               value={roleName}
               onChange={(e) => setRoleName(e.target.value)}
               placeholder="e.g. Paramedic Field Officer"
-              className="w-full px-3 py-2 bg-surface-card border border-surface-border rounded-lg text-xs text-white focus:outline-none focus:border-ems-500"
               required
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">Description</label>
-            <input
+          <div className="space-y-1">
+            <label className="block text-xs font-medium text-foreground">Description</label>
+            <Input
               type="text"
               value={roleDescription}
               onChange={(e) => setRoleDescription(e.target.value)}
               placeholder="e.g. Advanced life support personnel authorized for field supervisor duties."
-              className="w-full px-3 py-2 bg-surface-card border border-surface-border rounded-lg text-xs text-white focus:outline-none focus:border-ems-500"
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-2">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-foreground">
               Permission Capability Matrix
             </label>
-            <div className="space-y-4 max-h-64 overflow-y-auto pr-2 border border-surface-border rounded-xl p-3 bg-surface-card/40">
+            <div className="space-y-3 max-h-60 overflow-y-auto pr-1 border border-border rounded-md p-3 bg-muted/20">
               {Array.from(permissionsByResource.entries()).map(([resource, perms]) => (
-                <div key={resource} className="space-y-1.5">
-                  <div className="text-[11px] font-mono font-semibold text-ems-400 uppercase tracking-wider">
+                <div key={resource} className="space-y-1">
+                  <div className="text-[10px] font-mono font-semibold text-muted-foreground uppercase tracking-wider">
                     {resource}
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                     {perms.map((p) => (
                       <label
                         key={p.id}
-                        className="flex items-start gap-2 p-2 bg-surface-card border border-surface-border rounded-lg cursor-pointer hover:bg-surface-hover/80 text-xs"
+                        className="flex items-start gap-2 p-1.5 bg-card border border-border/60 rounded-md cursor-pointer hover:border-border text-xs text-foreground"
                       >
                         <input
                           type="checkbox"
                           checked={selectedPermissionIds.includes(p.id)}
                           onChange={() => handlePermToggle(p.id)}
-                          className="mt-0.5 rounded border-slate-700 text-ems-600 focus:ring-ems-500"
+                          className="mt-0.5 rounded border-border text-primary focus:ring-ring"
                         />
                         <div>
-                          <span className="font-semibold text-white block">{p.name}</span>
-                          <span className="text-[10px] font-mono text-slate-400">{p.key}</span>
+                          <span className="font-medium text-foreground block text-xs">{p.name}</span>
+                          <span className="text-[10px] font-mono text-muted-foreground">{p.key}</span>
                         </div>
                       </label>
                     ))}
@@ -248,12 +246,12 @@ export const RoleManagementPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex justify-end gap-3 pt-2">
-            <Button variant="secondary" size="sm" onClick={() => setRoleModalOpen(false)}>
+          <div className="flex justify-end gap-2 pt-2 border-t border-border">
+            <Button variant="outline" size="sm" onClick={() => setRoleModalOpen(false)}>
               Cancel
             </Button>
             <Button
-              variant="primary"
+              variant="default"
               size="sm"
               isLoading={saveRoleMutation.isPending}
               onClick={() =>
