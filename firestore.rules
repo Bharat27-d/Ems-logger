@@ -1,0 +1,63 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Direct client writes are strictly denied across all collections.
+    // All mutations must flow through the trusted backend API (Firebase Admin SDK).
+    match /{document=**} {
+      allow write: if false;
+    }
+
+    // Users collection:
+    // Members can read their own user document.
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+    }
+
+    // Account requests:
+    // Users can read only their own request.
+    match /accountRequests/{requestId} {
+      allow read: if isAuthenticated() && resource.data.uid == request.auth.uid;
+    }
+
+    // Attendance sessions:
+    // Members can read their own attendance records.
+    match /attendanceSessions/{sessionId} {
+      allow read: if isAuthenticated() && resource.data.memberUid == request.auth.uid;
+    }
+
+    // Correction requests:
+    // Members can read their own correction requests.
+    match /correctionRequests/{requestId} {
+      allow read: if isAuthenticated() && resource.data.memberUid == request.auth.uid;
+    }
+
+    // Public/Operational metadata (read-only for authenticated members)
+    match /roles/{roleId} {
+      allow read: if isAuthenticated();
+    }
+
+    match /permissions/{permissionId} {
+      allow read: if isAuthenticated();
+    }
+
+    match /systemSettings/{settingsId} {
+      allow read: if isAuthenticated();
+    }
+
+    // Audit logs:
+    // Append-only and strictly read-only through backend authorization. Direct client access denied.
+    match /auditLogs/{logId} {
+      allow read: if false;
+    }
+  }
+}

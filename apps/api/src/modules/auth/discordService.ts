@@ -1,0 +1,225 @@
+import crypto from 'crypto';
+import { env } from '../../config/env.js';
+import { db, firebaseAuth } from '../../config/firebase.js';
+import { User, AccountRequest, SYSTEM_ROLE_IDS } from '@ems/shared';
+import { AppError, ForbiddenError } from '../../utils/errors.js';
+import { logger } from '../../utils/logger.js';
+import { createAuditLog } from '../audit/auditService.js';
+import { allocateNextEmsId } from '../settings/settingsService.js';
+
+export interface DiscordUserIdentity {
+  id: string;
+  username: string;
+  global_name: string | null;
+  avatar: string | null;
+  email?: string | null;
+}
+
+export function generateOAuthState(): string {
+  return crypto.randomBytes(24).toString('hex');
+}
+
+export function getDiscordAuthUrl(state: string): string {
+  const params = new URLSearchParams({
+    client_id: env.DISCORD_CLIENT_ID,
+    redirect_uri: env.DISCORD_REDIRECT_URI,
+    response_type: 'code',
+    scope: 'identify',
+    state,
+    prompt: 'consent',
+  });
+  return `https://discord.com/api/oauth2/authorize?${params.toString()}`;
+}
+
+export async function exchangeDiscordCode(code: string): Promise<string> {
+  const body = new URLSearchParams({
+    client_id: env.DISCORD_CLIENT_ID,
+    client_secret: env.DISCORD_CLIENT_SECRET,
+    grant_type: 'authorization_code',
+    code,
+    redirect_uri: env.DISCORD_REDIRECT_URI,
+  });
+
+  const response = await fetch('https://discord.com/api/oauth2/token', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: body.toString(),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    logger.error('Discord token exchange failed', { status: response.status, errorText });
+    throw new AppError('Failed to exchange authorization code with Discord', 400);
+  }
+
+  const data = (await response.json()) as { access_token: string };
+  return data.access_token;
+}
+
+export async function fetchDiscordUserProfile(accessToken: string): Promise<DiscordUserIdentity> {
+  const response = await fetch('https://discord.com/api/users/@me', {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  if (!response.ok) {
+    throw new AppError('Failed to fetch user profile from Discord', 400);
+  }
+
+  return (await response.json()) as DiscordUserIdentity;
+}
+
+export function formatDiscordAvatarUrl(discordUser: DiscordUserIdentity): string {
+  if (discordUser.avatar) {
+    return `https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.png`;
+  }
+  const defaultIndex = (BigInt(discordUser.id) >> 22n) % 6n;
+  return `https://cdn.discordapp.com/embed/avatars/${defaultIndex}.png`;
+}
+
+/**
+ * Maps Discord identity to application user.
+ * Provisions user document and initial account request if new.
+ * Super Admin bootstrapping: if zero users exist in Firestore, first user becomes approved Super Admin.
+ */
+export async function findOrCreateUserFromDiscord(discordUser: DiscordUserIdentity): Promise<{
+  user: User;
+  isNewUser: boolean;
+  customToken?: string;
+}> {
+  const avatarUrl = formatDiscordAvatarUrl(discordUser);
+  const displayName = discordUser.global_name || discordUser.username;
+
+  // Search by immutable discordUserId
+  const usersSnapshot = await db
+    .collection('users')
+    .where('discordUserId', '==', discordUser.id)
+    .limit(1)
+    .get();
+
+  const now = new Date().toISOString();
+
+  if (!usersSnapshot.empty) {
+    // Existing User
+    const doc = usersSnapshot.docs[0]!;
+    const existing = doc.data() as User;
+
+    // Update Discord metadata & lastLoginAt
+    const updated: User = {
+      ...existing,
+      discordUsername: discordUser.username,
+      discordDisplayName: displayName,
+      discordAvatarUrl: avatarUrl,
+      lastLoginAt: now,
+      updatedAt: now,
+    };
+    await doc.ref.set(updated, { merge: true });
+
+    // Handle account status permissions
+    if (existing.accountStatus === 'suspended') {
+      throw new ForbiddenError('Your account has been suspended by an EMS administrator.');
+    }
+    if (existing.accountStatus === 'rejected') {
+      throw new ForbiddenError(`Your account request was rejected: ${existing.rejectionReason || 'Contact department leadership'}`);
+    }
+
+    let customToken: string | undefined;
+    if (existing.accountStatus === 'approved') {
+      customToken = await firebaseAuth.createCustomToken(existing.uid, {
+        accountStatus: existing.accountStatus,
+        emsId: existing.emsId,
+      });
+    }
+
+    return { user: updated, isNewUser: false, customToken };
+  }
+
+  // Check if this is the very first user in the database (bootstrap Super Admin)
+  const allUsersCountSnapshot = await db.collection('users').limit(1).get();
+  const isFirstUser = allUsersCountSnapshot.empty;
+
+  // Generate deterministic UID based on Discord User ID
+  const uid = `discord_${discordUser.id}`;
+  const userRef = db.collection('users').doc(uid);
+
+  let initialStatus: User['accountStatus'] = 'pending';
+  let initialRoleIds: string[] = [SYSTEM_ROLE_IDS.PENDING_MEMBER];
+  let emsId: string | null = null;
+  let approvedAt: string | null = null;
+  let approvedBy: string | null = null;
+
+  if (isFirstUser) {
+    logger.info(`Bootstrapping first user as Super Admin: ${displayName} (${discordUser.id})`);
+    initialStatus = 'approved';
+    initialRoleIds = [SYSTEM_ROLE_IDS.SUPER_ADMIN];
+    emsId = await allocateNextEmsId();
+    approvedAt = now;
+    approvedBy = 'system_bootstrap';
+  }
+
+  const newUser: User = {
+    uid,
+    discordUserId: discordUser.id,
+    discordUsername: discordUser.username,
+    discordDisplayName: displayName,
+    discordAvatarUrl: avatarUrl,
+    displayName,
+    emsId,
+    roleIds: initialRoleIds,
+    accountStatus: initialStatus,
+    createdAt: now,
+    updatedAt: now,
+    lastLoginAt: now,
+    approvedAt,
+    approvedBy,
+  };
+
+  await userRef.set(newUser);
+
+  // If not first user, create account request for administrator review
+  if (!isFirstUser) {
+    const requestRef = db.collection('accountRequests').doc(discordUser.id);
+    const accountReq: AccountRequest = {
+      id: discordUser.id,
+      discordUserId: discordUser.id,
+      uid,
+      requestedDisplayName: displayName,
+      discordUsername: discordUser.username,
+      discordAvatarUrl: avatarUrl,
+      status: 'pending',
+      requestedAt: now,
+    };
+    await requestRef.set(accountReq);
+
+    await createAuditLog({
+      actorUid: uid,
+      actorDisplayName: displayName,
+      action: 'create_account_request',
+      targetType: 'account_request',
+      targetId: discordUser.id,
+      metadata: { discordUserId: discordUser.id, requestedDisplayName: displayName },
+    });
+  } else {
+    await createAuditLog({
+      actorUid: uid,
+      actorDisplayName: displayName,
+      action: 'bootstrap_super_admin',
+      targetType: 'user',
+      targetId: uid,
+      metadata: { emsId, roles: initialRoleIds },
+    });
+  }
+
+  let customToken: string | undefined;
+  if (initialStatus === 'approved') {
+    customToken = await firebaseAuth.createCustomToken(uid, {
+      accountStatus: initialStatus,
+      emsId,
+    });
+  }
+
+  return { user: newUser, isNewUser: true, customToken };
+}

@@ -1,0 +1,249 @@
+import { db } from '../../config/firebase.js';
+import { AttendanceSession, User } from '@ems/shared';
+import { ConflictError, NotFoundError } from '../../utils/errors.js';
+import { calculateSessionDuration } from '../calculations/timeEngine.js';
+import { createAuditLog } from '../audit/auditService.js';
+import { logger } from '../../utils/logger.js';
+
+export interface MemberAttendanceState {
+  memberUid: string;
+  activeSessionId: string | null;
+  clockInAt: string | null;
+  updatedAt: string;
+}
+
+/**
+ * Returns current active session for a member if one exists.
+ */
+export async function getActiveSession(memberUid: string): Promise<AttendanceSession | null> {
+  const stateDoc = await db.collection('memberAttendanceState').doc(memberUid).get();
+  if (!stateDoc.exists) return null;
+
+  const state = stateDoc.data() as MemberAttendanceState;
+  if (!state.activeSessionId) return null;
+
+  const sessionDoc = await db.collection('attendanceSessions').doc(state.activeSessionId).get();
+  if (!sessionDoc.exists) return null;
+
+  return sessionDoc.data() as AttendanceSession;
+}
+
+/**
+ * Transaction-safe Clock-In.
+ * Invariant: A member can have at most ONE active session.
+ * Uses atomic per-member state lock to prevent concurrent duplicate sessions.
+ */
+export async function clockInMember(
+  user: User,
+  options?: { notes?: string }
+): Promise<AttendanceSession> {
+  const stateRef = db.collection('memberAttendanceState').doc(user.uid);
+  const sessionRef = db.collection('attendanceSessions').doc();
+  const now = new Date().toISOString();
+
+  const newSession: AttendanceSession = {
+    id: sessionRef.id,
+    memberUid: user.uid,
+    discordUserId: user.discordUserId,
+    emsIdSnapshot: user.emsId,
+    displayNameSnapshot: user.displayName || user.discordDisplayName,
+    clockInAt: now,
+    clockOutAt: null,
+    durationSeconds: null,
+    status: 'in_progress',
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await db.runTransaction(async (transaction) => {
+    const stateDoc = await transaction.get(stateRef);
+    if (stateDoc.exists) {
+      const state = stateDoc.data() as MemberAttendanceState;
+      if (state.activeSessionId) {
+        throw new ConflictError('You already have an active duty session in progress');
+      }
+    }
+
+    // Set new session document
+    transaction.set(sessionRef, newSession);
+
+    // Update member atomic state lock
+    transaction.set(stateRef, {
+      memberUid: user.uid,
+      activeSessionId: sessionRef.id,
+      clockInAt: now,
+      updatedAt: now,
+    });
+  });
+
+  logger.info(`Member clocked in: ${user.displayName} (${user.uid}), session: ${sessionRef.id}`);
+
+  await createAuditLog({
+    actorUid: user.uid,
+    actorDisplayName: user.displayName || user.discordDisplayName,
+    action: 'clock_in',
+    targetType: 'session',
+    targetId: sessionRef.id,
+    reason: options?.notes || null,
+    metadata: {
+      clockInAt: now,
+      emsId: user.emsId,
+    },
+  });
+
+  return newSession;
+}
+
+/**
+ * Transaction-safe Clock-Out.
+ * Calculates authoritative duration from server timestamps.
+ * Closes session exactly once and clears active state lock.
+ */
+export async function clockOutMember(
+  user: User,
+  options?: { notes?: string; targetSessionId?: string }
+): Promise<AttendanceSession> {
+  const stateRef = db.collection('memberAttendanceState').doc(user.uid);
+  const now = new Date().toISOString();
+
+  let closedSession: AttendanceSession | null = null;
+
+  await db.runTransaction(async (transaction) => {
+    const stateDoc = await transaction.get(stateRef);
+    if (!stateDoc.exists) {
+      throw new NotFoundError('No active duty session found');
+    }
+
+    const state = stateDoc.data() as MemberAttendanceState;
+    const sessionIdToClose = options?.targetSessionId || state.activeSessionId;
+
+    if (!sessionIdToClose) {
+      throw new NotFoundError('No active duty session found to clock out from');
+    }
+
+    const sessionRef = db.collection('attendanceSessions').doc(sessionIdToClose);
+    const sessionDoc = await transaction.get(sessionRef);
+
+    if (!sessionDoc.exists) {
+      throw new NotFoundError('Session document not found');
+    }
+
+    const session = sessionDoc.data() as AttendanceSession;
+
+    if (session.status !== 'in_progress' || session.clockOutAt !== null) {
+      throw new ConflictError('This duty session has already been closed');
+    }
+
+    const durationSeconds = calculateSessionDuration(session.clockInAt, now) || 0;
+
+    closedSession = {
+      ...session,
+      clockOutAt: now,
+      durationSeconds,
+      status: 'completed',
+      updatedAt: now,
+    };
+
+    // Update session record
+    transaction.set(sessionRef, closedSession);
+
+    // Release member state lock
+    transaction.set(stateRef, {
+      memberUid: user.uid,
+      activeSessionId: null,
+      clockInAt: null,
+      updatedAt: now,
+    });
+  });
+
+  if (!closedSession) {
+    throw new NotFoundError('Failed to close session');
+  }
+
+  const finalSession = closedSession as AttendanceSession;
+
+  logger.info(`Member clocked out: ${user.displayName} (${user.uid}), duration: ${finalSession.durationSeconds}s`);
+
+  await createAuditLog({
+    actorUid: user.uid,
+    actorDisplayName: user.displayName || user.discordDisplayName,
+    action: 'clock_out',
+    targetType: 'session',
+    targetId: finalSession.id,
+    reason: options?.notes || null,
+    metadata: {
+      clockInAt: finalSession.clockInAt,
+      clockOutAt: finalSession.clockOutAt,
+      durationSeconds: finalSession.durationSeconds,
+    },
+  });
+
+  return finalSession;
+}
+
+/**
+ * Queries attendance records with filters, pagination, and sorting.
+ */
+export async function getAttendanceRecords(options: {
+  memberUid?: string;
+  emsId?: string;
+  status?: string;
+  startDate?: string;
+  endDate?: string;
+  page?: number;
+  limit?: number;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
+}): Promise<{ records: AttendanceSession[]; total: number; page: number; limit: number }> {
+  let query: FirebaseFirestore.Query = db.collection('attendanceSessions');
+
+  if (options.memberUid) {
+    query = query.where('memberUid', '==', options.memberUid);
+  }
+  if (options.status && options.status !== 'all') {
+    query = query.where('status', '==', options.status);
+  }
+
+  // Fetch documents
+  const snapshot = await query.get();
+  let allRecords = snapshot.docs.map((doc) => doc.data() as AttendanceSession);
+
+  // Filter in memory for EMS ID and Date ranges if applicable
+  if (options.emsId) {
+    allRecords = allRecords.filter((r) => r.emsIdSnapshot?.toLowerCase().includes(options.emsId!.toLowerCase()));
+  }
+  if (options.startDate) {
+    const startMs = new Date(options.startDate).getTime();
+    allRecords = allRecords.filter((r) => new Date(r.clockInAt).getTime() >= startMs);
+  }
+  if (options.endDate) {
+    const endMs = new Date(options.endDate).getTime();
+    allRecords = allRecords.filter((r) => new Date(r.clockInAt).getTime() <= endMs);
+  }
+
+  // Sort
+  const sortBy = options.sortBy || 'clockInAt';
+  const sortOrder = options.sortOrder || 'desc';
+
+  allRecords.sort((a, b) => {
+    const valA = (a as unknown as Record<string, unknown>)[sortBy];
+    const valB = (b as unknown as Record<string, unknown>)[sortBy];
+    const strA = valA !== null && valA !== undefined ? String(valA) : '';
+    const strB = valB !== null && valB !== undefined ? String(valB) : '';
+
+    return sortOrder === 'asc' ? strA.localeCompare(strB) : strB.localeCompare(strA);
+  });
+
+  const total = allRecords.length;
+  const page = options.page || 1;
+  const limit = options.limit || 50;
+  const startIndex = (page - 1) * limit;
+  const paginated = allRecords.slice(startIndex, startIndex + limit);
+
+  return {
+    records: paginated,
+    total,
+    page,
+    limit,
+  };
+}
