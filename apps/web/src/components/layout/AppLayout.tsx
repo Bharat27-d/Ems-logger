@@ -18,6 +18,7 @@ import {
   Radio,
   ChevronRight,
   User,
+  Pencil,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { Badge } from '../ui/badge';
@@ -26,12 +27,14 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/client';
 import { AttendanceSession } from '@ems/shared';
 import { cn } from '../../lib/utils';
+import { RenameUserModal } from '../modals/RenameUserModal';
 
 export const AppLayout: React.FC = () => {
   const { user, logout, isAdmin, isSupervisor } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [renameModalOpen, setRenameModalOpen] = useState(false);
   const [currentTime, setCurrentTime] = useState<string>('');
 
   // Ticking live clock in header
@@ -265,13 +268,22 @@ export const AppLayout: React.FC = () => {
               </div>
             </div>
 
-            <button
-              onClick={handleLogout}
-              className="text-muted-foreground hover:text-destructive p-1 rounded-md hover:bg-accent transition-colors shrink-0 cursor-pointer"
-              title="Sign Out"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex items-center gap-0.5 shrink-0">
+              <button
+                onClick={() => setRenameModalOpen(true)}
+                className="text-muted-foreground hover:text-foreground p-1 rounded-md hover:bg-muted transition-colors cursor-pointer"
+                title="Rename Officer Display Name"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={handleLogout}
+                className="text-muted-foreground hover:text-destructive p-1 rounded-md hover:bg-muted transition-colors cursor-pointer"
+                title="Sign Out"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         </div>
       </aside>
@@ -319,6 +331,12 @@ export const AppLayout: React.FC = () => {
           <Outlet />
         </main>
       </div>
+
+      {/* Global Officer Rename Modal */}
+      <RenameUserModal
+        isOpen={renameModalOpen}
+        onClose={() => setRenameModalOpen(false)}
+      />
     </div>
   );
 };

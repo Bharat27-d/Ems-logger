@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   Shield,
@@ -9,9 +9,11 @@ import {
   CheckCircle,
   FileText,
   User,
+  Pencil,
 } from 'lucide-react';
 import { api } from '../../api/client';
 import { useAuth } from '../../contexts/AuthContext';
+import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { StatCard } from '../../components/ui/stat-card';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card';
@@ -23,11 +25,13 @@ import {
   TableRow,
   TableCell,
 } from '../../components/ui/table';
+import { RenameUserModal } from '../../components/modals/RenameUserModal';
 import { MemberAttendanceStats, CorrectionRequest } from '@ems/shared';
 import { format } from 'date-fns';
 
 export const MemberProfilePage: React.FC = () => {
   const { user } = useAuth();
+  const [renameModalOpen, setRenameModalOpen] = useState(false);
 
   const { data: summary } = useQuery<MemberAttendanceStats>({
     queryKey: ['my-attendance-summary'],
@@ -59,6 +63,15 @@ export const MemberProfilePage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setRenameModalOpen(true)}
+            className="h-8 text-xs gap-1.5"
+          >
+            <Pencil className="w-3.5 h-3.5" />
+            <span>Rename Call Name</span>
+          </Button>
           <Badge variant="outline" className="font-mono text-xs">
             {user?.emsId || 'PENDING ID'}
           </Badge>
@@ -89,6 +102,16 @@ export const MemberProfilePage: React.FC = () => {
                 <Badge variant="success" dot>
                   {user?.accountStatus?.toUpperCase() || 'APPROVED'}
                 </Badge>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setRenameModalOpen(true)}
+                  className="h-6 px-2 text-[11px] gap-1 text-muted-foreground hover:text-foreground"
+                  title="Rename Officer Display Name"
+                >
+                  <Pencil className="w-3 h-3" />
+                  <span>Rename</span>
+                </Button>
               </div>
 
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3 text-xs font-mono text-muted-foreground">
@@ -238,6 +261,12 @@ export const MemberProfilePage: React.FC = () => {
           </Table>
         </CardContent>
       </Card>
+
+      {/* Rename Officer Modal */}
+      <RenameUserModal
+        isOpen={renameModalOpen}
+        onClose={() => setRenameModalOpen(false)}
+      />
     </div>
   );
 };

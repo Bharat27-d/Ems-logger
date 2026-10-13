@@ -89,6 +89,28 @@ export async function updateMember(
 
   await db.collection('users').doc(uid).set(updatedUser);
 
+  if (updates.displayName) {
+    try {
+      const activeSessions = await db.collection('attendanceSessions')
+        .where('memberUid', '==', uid)
+        .where('status', '==', 'in_progress')
+        .get();
+
+      if (!activeSessions.empty) {
+        const batch = db.batch();
+        activeSessions.docs.forEach((doc) => {
+          batch.update(doc.ref, {
+            displayNameSnapshot: updates.displayName!,
+            updatedAt: now,
+          });
+        });
+        await batch.commit();
+      }
+    } catch (sessionErr) {
+      logger.warn('Failed to update active session displayName snapshot:', { error: (sessionErr as Error).message });
+    }
+  }
+
   await createAuditLog({
     actorUid: actor.uid,
     actorDisplayName: actor.displayName,

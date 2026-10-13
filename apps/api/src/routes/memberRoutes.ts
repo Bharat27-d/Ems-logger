@@ -15,7 +15,7 @@ import {
   MemberUpdateSchema,
   MemberSuspendSchema,
 } from '@ems/shared';
-import { NotFoundError, ForbiddenError } from '../utils/errors.js';
+import { NotFoundError, ForbiddenError, ValidationError } from '../utils/errors.js';
 
 const router = Router();
 router.use(requireAuth, requireApproved);
@@ -37,10 +37,10 @@ router.get('/', requirePermission('members.view'), async (req: Request, res: Res
 });
 
 /**
- * Get member profile and stats
+ * Get member profile and stats (supports :id and 'me')
  */
 router.get('/:id', async (req: Request, res: Response) => {
-  const targetUid = req.params.id!;
+  const targetUid = req.params.id === 'me' ? req.user!.uid : req.params.id!;
   const isSelf = req.user!.uid === targetUid;
   const canViewOthers = req.user!.permissions.includes('members.view') ||
     req.user!.roleIds.includes('role_super_admin');
@@ -79,12 +79,34 @@ router.get('/:id', async (req: Request, res: Response) => {
 
 /**
  * Update member details
+ * - A member can rename their own displayName without special permissions
+ * - Staff with 'members.edit' can update any member's displayName, roleIds, and emsId
  */
-router.patch('/:id', requirePermission('members.edit'), async (req: Request, res: Response) => {
+router.patch('/:id', async (req: Request, res: Response) => {
+  const targetUid = req.params.id === 'me' ? req.user!.uid : req.params.id!;
+  const isSelf = req.user!.uid === targetUid;
+  const canEditOthers = req.user!.permissions.includes('members.edit') ||
+    req.user!.roleIds.includes('role_super_admin');
+
+  if (!isSelf && !canEditOthers) {
+    throw new ForbiddenError('You do not have permission to edit other members');
+  }
+
   const parsed = MemberUpdateSchema.parse(req.body);
+
+  // If regular member editing self without members.edit permission:
+  if (isSelf && !canEditOthers) {
+    if (parsed.roleIds || parsed.emsId) {
+      throw new ForbiddenError('You can only update your own display name');
+    }
+    if (!parsed.displayName) {
+      throw new ValidationError('Display name is required');
+    }
+  }
+
   const updated = await updateMember(
-    req.params.id!,
-    parsed,
+    targetUid,
+    isSelf && !canEditOthers ? { displayName: parsed.displayName } : parsed,
     {
       uid: req.user!.uid,
       displayName: req.user!.displayName,
@@ -94,7 +116,7 @@ router.patch('/:id', requirePermission('members.edit'), async (req: Request, res
 
   res.json({
     success: true,
-    message: 'Member profile updated successfully',
+    message: isSelf ? 'Display name updated successfully' : 'Member profile updated successfully',
     data: updated,
   });
 });
