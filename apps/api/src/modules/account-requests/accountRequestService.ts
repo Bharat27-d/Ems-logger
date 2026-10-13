@@ -6,12 +6,26 @@ import { createAuditLog } from '../audit/auditService.js';
 import { logger } from '../../utils/logger.js';
 
 export async function getAccountRequests(status?: string): Promise<AccountRequest[]> {
-  let query: FirebaseFirestore.Query = db.collection('accountRequests');
-  if (status && status !== 'all') {
-    query = query.where('status', '==', status);
+  try {
+    let query: FirebaseFirestore.Query = db.collection('accountRequests');
+    if (status && status !== 'all') {
+      query = query.where('status', '==', status);
+    }
+    const snapshot = await query.orderBy('requestedAt', 'desc').get();
+    return snapshot.docs.map((doc) => doc.data() as AccountRequest);
+  } catch (err: any) {
+    if (err?.code === 9 || err?.message?.includes('requires an index')) {
+      logger.warn('Account requests composite index not yet active; sorting in-memory.');
+      let fallbackQuery: FirebaseFirestore.Query = db.collection('accountRequests');
+      if (status && status !== 'all') {
+        fallbackQuery = fallbackQuery.where('status', '==', status);
+      }
+      const snapshot = await fallbackQuery.get();
+      const records = snapshot.docs.map((doc) => doc.data() as AccountRequest);
+      return records.sort((a, b) => new Date(b.requestedAt).getTime() - new Date(a.requestedAt).getTime());
+    }
+    throw err;
   }
-  const snapshot = await query.orderBy('requestedAt', 'desc').get();
-  return snapshot.docs.map((doc) => doc.data() as AccountRequest);
 }
 
 export async function getAccountRequestById(id: string): Promise<AccountRequest | null> {

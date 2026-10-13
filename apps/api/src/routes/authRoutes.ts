@@ -31,12 +31,31 @@ router.get('/discord', (req: Request, res: Response) => {
 
   const state = generateOAuthState();
 
-  // Store state in secure HTTP-only cookie
+  // Dynamically capture caller origin (supports port 5173, 5174, or production Vercel)
+  const referer = req.headers.referer;
+  let frontendOrigin = env.FRONTEND_URL;
+  if (referer) {
+    try {
+      const url = new URL(referer);
+      frontendOrigin = url.origin;
+    } catch {
+      // Fallback to configured FRONTEND_URL
+    }
+  }
+
+  // Store state and origin in secure HTTP-only cookies
   res.cookie('oauth_state', state, {
     httpOnly: true,
     secure: env.COOKIE_SECURE,
     sameSite: 'lax',
     maxAge: 10 * 60 * 1000, // 10 minutes
+  });
+
+  res.cookie('oauth_origin', frontendOrigin, {
+    httpOnly: true,
+    secure: env.COOKIE_SECURE,
+    sameSite: 'lax',
+    maxAge: 10 * 60 * 1000,
   });
 
   const authUrl = getDiscordAuthUrl(state);
@@ -50,13 +69,15 @@ router.get('/discord/callback', async (req: Request, res: Response) => {
   const code = req.query.code as string;
   const state = req.query.state as string;
   const storedState = req.cookies?.oauth_state as string;
+  const targetOrigin = (req.cookies?.oauth_origin as string) || env.FRONTEND_URL;
 
-  // Clear state cookie
+  // Clear state cookies
   res.clearCookie('oauth_state');
+  res.clearCookie('oauth_origin');
 
   if (!code || !state || state !== storedState) {
     logger.warn('OAuth state mismatch or missing code', { state, storedState });
-    return res.redirect(`${env.FRONTEND_URL}/login?error=invalid_oauth_state`);
+    return res.redirect(`${targetOrigin}/login?error=invalid_oauth_state`);
   }
 
   try {
@@ -65,26 +86,26 @@ router.get('/discord/callback', async (req: Request, res: Response) => {
     const { user, customToken } = await findOrCreateUserFromDiscord(discordUser);
 
     if (user.accountStatus === 'pending') {
-      return res.redirect(`${env.FRONTEND_URL}/pending-approval?discordUserId=${user.discordUserId}`);
+      return res.redirect(`${targetOrigin}/pending-approval?discordUserId=${user.discordUserId}`);
     }
 
     if (user.accountStatus === 'suspended') {
-      return res.redirect(`${env.FRONTEND_URL}/suspended?reason=${encodeURIComponent(user.rejectionReason || 'Contact administration')}`);
+      return res.redirect(`${targetOrigin}/suspended?reason=${encodeURIComponent(user.rejectionReason || 'Contact administration')}`);
     }
 
     if (user.accountStatus === 'rejected') {
-      return res.redirect(`${env.FRONTEND_URL}/rejected?reason=${encodeURIComponent(user.rejectionReason || 'Contact administration')}`);
+      return res.redirect(`${targetOrigin}/rejected?reason=${encodeURIComponent(user.rejectionReason || 'Contact administration')}`);
     }
 
     if (customToken) {
-      return res.redirect(`${env.FRONTEND_URL}/auth/callback?customToken=${encodeURIComponent(customToken)}`);
+      return res.redirect(`${targetOrigin}/auth/callback?customToken=${encodeURIComponent(customToken)}`);
     }
 
-    return res.redirect(`${env.FRONTEND_URL}/login?error=token_issuance_failed`);
+    return res.redirect(`${targetOrigin}/login?error=token_issuance_failed`);
   } catch (err) {
     logger.error('Discord callback processing failed', { error: (err as Error).message });
     const message = (err as Error).message || 'Authentication error';
-    return res.redirect(`${env.FRONTEND_URL}/login?error=${encodeURIComponent(message)}`);
+    return res.redirect(`${targetOrigin}/login?error=${encodeURIComponent(message)}`);
   }
 });
 

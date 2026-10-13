@@ -70,12 +70,26 @@ export async function createCorrectionRequest(
 }
 
 export async function getCorrectionRequests(status?: string): Promise<CorrectionRequest[]> {
-  let query: FirebaseFirestore.Query = db.collection('correctionRequests');
-  if (status && status !== 'all') {
-    query = query.where('status', '==', status);
+  try {
+    let query: FirebaseFirestore.Query = db.collection('correctionRequests');
+    if (status && status !== 'all') {
+      query = query.where('status', '==', status);
+    }
+    const snapshot = await query.orderBy('createdAt', 'desc').get();
+    return snapshot.docs.map((doc) => doc.data() as CorrectionRequest);
+  } catch (err: any) {
+    if (err?.code === 9 || err?.message?.includes('requires an index')) {
+      logger.warn('Correction requests composite index not yet active; sorting in-memory.');
+      let fallbackQuery: FirebaseFirestore.Query = db.collection('correctionRequests');
+      if (status && status !== 'all') {
+        fallbackQuery = fallbackQuery.where('status', '==', status);
+      }
+      const snapshot = await fallbackQuery.get();
+      const records = snapshot.docs.map((doc) => doc.data() as CorrectionRequest);
+      return records.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    }
+    throw err;
   }
-  const snapshot = await query.orderBy('createdAt', 'desc').get();
-  return snapshot.docs.map((doc) => doc.data() as CorrectionRequest);
 }
 
 export async function reviewCorrectionRequest(

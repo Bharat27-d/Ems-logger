@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: ems-logger-api
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build:shared && npm run build:api
+    startCommand: node apps/api/dist/server.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: FIREBASE_PROJECT_ID
+        value: ems-logging
+      - key: DEPARTMENT_NAME
+        value: San Andreas Emergency Medical Services
+      - key: DEFAULT_TIMEZONE
+        value: Asia/Kolkata
+      - key: COOKIE_SECURE
+        value: "true"
