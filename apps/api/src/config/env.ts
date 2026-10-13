@@ -9,14 +9,14 @@ dotenv.config({ path: path.resolve(process.cwd(), '../../.env') });
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().default(5000),
-  FRONTEND_URL: z.string().default('http://localhost:5173'),
-  BACKEND_URL: z.string().default('http://localhost:5000'),
-  ALLOWED_ORIGINS: z.string().default('http://localhost:5173,http://localhost:5000'),
+  FRONTEND_URL: z.string().default('https://ems-logger-5uqk.vercel.app'),
+  BACKEND_URL: z.string().default('https://ems-logger-api.onrender.com'),
+  ALLOWED_ORIGINS: z.string().default('https://ems-logger-5uqk.vercel.app,http://localhost:5173,http://localhost:5174,http://localhost:5000'),
 
   // Discord OAuth2
-  DISCORD_CLIENT_ID: z.string().default(''),
-  DISCORD_CLIENT_SECRET: z.string().default(''),
-  DISCORD_REDIRECT_URI: z.string().default('http://localhost:5000/api/v1/auth/discord/callback'),
+  DISCORD_CLIENT_ID: z.string().default('1559511255138443304'),
+  DISCORD_CLIENT_SECRET: z.string().default('c5ghJDYmsFa3ihgn4KlQ10fvg5LKR00P'),
+  DISCORD_REDIRECT_URI: z.string().default('https://ems-logger-api.onrender.com/api/v1/auth/discord/callback'),
 
   // Cookies & Sessions
   SESSION_SECRET: z.string().default('ems-logger-dev-secret-minimum-32-chars-long!'),

@@ -24,8 +24,8 @@ app.use(helmet());
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow requests with no origin (like mobile apps, curl, or Postman)
-      if (!origin || allowedOrigins.includes(origin) || env.NODE_ENV !== 'production') {
+      // Allow requests with no origin or any Vercel domain or allowedOrigins
+      if (!origin || allowedOrigins.includes(origin) || origin.endsWith('.vercel.app') || env.NODE_ENV !== 'production') {
         return callback(null, true);
       }
       return callback(new Error(`CORS origin not allowed: ${origin}`));
