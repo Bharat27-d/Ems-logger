@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import {
   clockInMember,
   clockOutMember,
@@ -11,7 +11,7 @@ import { getSystemSettings } from '../modules/settings/settingsService.js';
 import { db } from '../config/firebase.js';
 import { requireAuth, requireApproved } from '../middleware/auth.js';
 import { requirePermission } from '../middleware/authorization.js';
-import { ClockInSchema, ClockOutSchema, AttendanceFilterSchema, AttendanceSession } from '@ems/shared';
+import { ClockInSchema, ClockOutSchema, AttendanceFilterSchema, AttendanceSession, SYSTEM_ROLE_IDS } from '@ems/shared';
 import { ForbiddenError, NotFoundError } from '../utils/errors.js';
 
 const router = Router();
@@ -21,15 +21,35 @@ router.use(requireAuth, requireApproved);
 
 /**
  * Live Department Duty Board (Everyone's live status and duty hours)
+ * Restricted to leadership / supervisors / admins (main people only)
  */
-router.get('/duty-board', async (req: Request, res: Response) => {
-  const settings = await getSystemSettings();
-  const dutyBoard = await getDepartmentDutyBoard(settings.reportingTimezone);
-  res.json({
-    success: true,
-    data: dutyBoard,
-  });
-});
+router.get(
+  '/duty-board',
+  (req: Request, res: Response, next: NextFunction) => {
+    if (!req.user) {
+      throw new ForbiddenError('Authentication required');
+    }
+    const isLeadership =
+      req.user.roleIds.includes(SYSTEM_ROLE_IDS.SUPER_ADMIN) ||
+      req.user.roleIds.includes(SYSTEM_ROLE_IDS.ADMIN) ||
+      req.user.roleIds.includes(SYSTEM_ROLE_IDS.EMS_SUPERVISOR) ||
+      req.user.permissions.includes('attendance.view_department') ||
+      req.user.permissions.includes('attendance.view_all');
+
+    if (!isLeadership) {
+      throw new ForbiddenError('Department Duty Board is restricted to leadership and supervisors');
+    }
+    next();
+  },
+  async (req: Request, res: Response) => {
+    const settings = await getSystemSettings();
+    const dutyBoard = await getDepartmentDutyBoard(settings.reportingTimezone);
+    res.json({
+      success: true,
+      data: dutyBoard,
+    });
+  }
+);
 
 /**
  * Clock In for duty

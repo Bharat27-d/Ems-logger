@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Users,
@@ -9,6 +10,7 @@ import {
   TrendingUp,
   Activity,
   CheckCircle2,
+  Radio,
 } from 'lucide-react';
 import { api } from '../../api/client';
 import { StatCard } from '../../components/ui/StatCard';
@@ -78,10 +80,17 @@ export const AdminDashboardPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <Badge variant="active" dot className="px-3 py-1 text-xs">
             {activeSessions.length} MEMBERS ON DUTY
           </Badge>
+          <Link
+            to="/admin/duty-board"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-ems-600 hover:bg-ems-500 text-white text-xs font-semibold shadow-sm transition-all"
+          >
+            <Radio className="w-3.5 h-3.5" />
+            <span>Duty Board</span>
+          </Link>
         </div>
       </div>
 

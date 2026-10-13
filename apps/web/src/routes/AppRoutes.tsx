@@ -84,7 +84,6 @@ export const AppRoutes: React.FC = () => {
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="dashboard" element={<MemberDashboardPage />} />
         <Route path="attendance-records" element={<AttendanceRecordsPage />} />
-        <Route path="duty-board" element={<DepartmentDutyBoardPage />} />
         <Route path="profile" element={<MemberProfilePage />} />
 
         {/* Staff & Administrative Operations */}
@@ -93,6 +92,22 @@ export const AppRoutes: React.FC = () => {
           element={
             <AdminRoute>
               <AdminDashboardPage />
+            </AdminRoute>
+          }
+        />
+        <Route
+          path="admin/duty-board"
+          element={
+            <AdminRoute>
+              <DepartmentDutyBoardPage />
+            </AdminRoute>
+          }
+        />
+        <Route
+          path="duty-board"
+          element={
+            <AdminRoute>
+              <DepartmentDutyBoardPage />
             </AdminRoute>
           }
         />

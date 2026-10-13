@@ -28,6 +28,11 @@ export async function ensureDefaultRolesAndPermissions(): Promise<void> {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       });
+    } else if (roleDef.isSystemRole) {
+      roleBatch.update(ref, {
+        permissionIds: roleDef.permissionIds,
+        updatedAt: new Date().toISOString(),
+      });
     }
   }
   await roleBatch.commit();

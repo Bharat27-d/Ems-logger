@@ -60,6 +60,7 @@ describe('Role-Based Access Control Engine', () => {
     expect(perms).not.toContain('members.approve');
     expect(perms).not.toContain('roles.create');
     expect(perms).not.toContain('settings.edit');
+    expect(perms).not.toContain('attendance.view_department');
   });
 
   it('EMS Supervisor receives departmental roster and correction approval capabilities', async () => {
@@ -68,5 +69,17 @@ describe('Role-Based Access Control Engine', () => {
     expect(perms).toContain('attendance.view_department');
     expect(perms).toContain('members.view');
     expect(perms).toContain('reports.export');
+  });
+
+  it('Department Duty Board access is permitted for leadership/supervisors and forbidden for standard EMS members', async () => {
+    const memberPerms = await resolvePermissionsForRoles([SYSTEM_ROLE_IDS.EMS_MEMBER]);
+    const supervisorPerms = await resolvePermissionsForRoles([SYSTEM_ROLE_IDS.EMS_SUPERVISOR]);
+    const adminPerms = await resolvePermissionsForRoles([SYSTEM_ROLE_IDS.ADMIN]);
+    const superAdminPerms = await resolvePermissionsForRoles([SYSTEM_ROLE_IDS.SUPER_ADMIN]);
+
+    expect(memberPerms).not.toContain('attendance.view_department');
+    expect(supervisorPerms).toContain('attendance.view_department');
+    expect(adminPerms).toContain('attendance.view_department');
+    expect(superAdminPerms).toContain('attendance.view_department');
   });
 });

@@ -321,7 +321,6 @@ export const DEFAULT_ROLES = [
       'perm_attendance_clock_in',
       'perm_attendance_clock_out',
       'perm_attendance_view_own',
-      'perm_attendance_view_department',
       'perm_attendance_correct',
     ],
   },

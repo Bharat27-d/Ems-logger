@@ -173,11 +173,6 @@ export const AppLayout: React.FC = () => {
                   <span>Duty & Clock-In</span>
                 </NavLink>
 
-                <NavLink to="/duty-board" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
-                  <Radio className="w-4 h-4 text-emerald-400" />
-                  <span>Department Duty Board</span>
-                </NavLink>
-
                 <NavLink to="/attendance-records" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
                   <CalendarCheck className="w-4 h-4" />
                   <span>My Duty Records</span>
@@ -201,6 +196,11 @@ export const AppLayout: React.FC = () => {
                   <NavLink to="/admin" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
                     <Activity className="w-4 h-4" />
                     <span>Admin Overview</span>
+                  </NavLink>
+
+                  <NavLink to="/admin/duty-board" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+                    <Radio className="w-4 h-4 text-emerald-400" />
+                    <span>Department Duty Board</span>
                   </NavLink>
 
                   <NavLink to="/admin/account-requests" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
