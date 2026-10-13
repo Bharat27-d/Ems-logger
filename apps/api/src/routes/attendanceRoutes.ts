@@ -11,7 +11,7 @@ import { db } from '../config/firebase.js';
 import { requireAuth, requireApproved } from '../middleware/auth.js';
 import { requirePermission } from '../middleware/authorization.js';
 import { ClockInSchema, ClockOutSchema, AttendanceFilterSchema, AttendanceSession } from '@ems/shared';
-import { ForbiddenError, NotFoundError } from '../../src/utils/errors.js';
+import { ForbiddenError, NotFoundError } from '../utils/errors.js';
 
 const router = Router();
 
