@@ -32,9 +32,12 @@ export const LoginPage: React.FC = () => {
             {errorParam && (
               <div className="p-3.5 rounded-md bg-destructive/15 border border-destructive/30 flex items-start gap-2.5">
                 <AlertCircle className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
-                <div className="text-xs text-destructive">
+                <div className="text-xs text-destructive space-y-1">
                   <p className="font-semibold">Authentication Alert</p>
-                  <p className="mt-0.5">{decodeURIComponent(errorParam)}</p>
+                  <p className="leading-relaxed">{decodeURIComponent(errorParam)}</p>
+                  <p className="text-[11px] text-muted-foreground pt-1">
+                    Tip: Discord tokens expire quickly. Please click the button below to initiate a fresh login request.
+                  </p>
                 </div>
               </div>
             )}

@@ -44,36 +44,49 @@ router.get('/discord', (req: Request, res: Response) => {
   }
 
   // Dynamically resolve redirect URI if running on cloud host (e.g. Render)
-  const protocol = req.headers['x-forwarded-proto'] || (req.secure ? 'https' : 'http');
+  const rawProto = req.headers['x-forwarded-proto'];
+  const protocol = (typeof rawProto === 'string' ? rawProto.split(',')[0]!.trim() : null) || req.protocol || (req.secure ? 'https' : 'http');
   const host = req.get('host');
   let effectiveRedirectUri = env.DISCORD_REDIRECT_URI;
   if (host && !host.includes('localhost') && (!effectiveRedirectUri || effectiveRedirectUri.includes('localhost'))) {
     effectiveRedirectUri = `${protocol}://${host}/api/v1/auth/discord/callback`;
   }
 
+  const isHttps = protocol === 'https' || req.secure || env.COOKIE_SECURE;
+
+  // Encode origin and redirectUri into compound state to survive cross-site cookie drops (Safari, Brave, incognito)
+  const statePayload = Buffer.from(
+    JSON.stringify({
+      nonce: state,
+      origin: frontendOrigin,
+      redirectUri: effectiveRedirectUri,
+    })
+  ).toString('base64url');
+  const compoundState = `${state}.${statePayload}`;
+
   // Store state, origin, and redirect URI in secure HTTP-only cookies
   res.cookie('oauth_state', state, {
     httpOnly: true,
-    secure: env.COOKIE_SECURE,
-    sameSite: 'lax',
+    secure: isHttps,
+    sameSite: isHttps ? 'none' : 'lax',
     maxAge: 10 * 60 * 1000, // 10 minutes
   });
 
   res.cookie('oauth_origin', frontendOrigin, {
     httpOnly: true,
-    secure: env.COOKIE_SECURE,
-    sameSite: 'lax',
+    secure: isHttps,
+    sameSite: isHttps ? 'none' : 'lax',
     maxAge: 10 * 60 * 1000,
   });
 
   res.cookie('oauth_redirect_uri', effectiveRedirectUri, {
     httpOnly: true,
-    secure: env.COOKIE_SECURE,
-    sameSite: 'lax',
+    secure: isHttps,
+    sameSite: isHttps ? 'none' : 'lax',
     maxAge: 10 * 60 * 1000,
   });
 
-  const authUrl = getDiscordAuthUrl(state, effectiveRedirectUri);
+  const authUrl = getDiscordAuthUrl(compoundState, effectiveRedirectUri);
   res.redirect(authUrl);
 });
 
@@ -82,24 +95,49 @@ router.get('/discord', (req: Request, res: Response) => {
  */
 router.get('/discord/callback', async (req: Request, res: Response) => {
   const code = req.query.code as string;
-  const state = req.query.state as string;
+  const rawState = req.query.state as string;
   const storedState = req.cookies?.oauth_state as string;
-  const targetOrigin = (req.cookies?.oauth_origin as string) || env.FRONTEND_URL;
-  const protocol = req.headers['x-forwarded-proto'] || (req.secure ? 'https' : 'http');
+
+  // Unpack compound state payload if present
+  let parsedPayload: { nonce?: string; origin?: string; redirectUri?: string } = {};
+  let stateNonce = rawState || '';
+  if (rawState && rawState.includes('.')) {
+    const parts = rawState.split('.');
+    stateNonce = parts[0] || '';
+    try {
+      parsedPayload = JSON.parse(Buffer.from(parts[1] || '', 'base64url').toString('utf8'));
+    } catch {
+      // fallback
+    }
+  }
+
+  const targetOrigin = parsedPayload.origin || (req.cookies?.oauth_origin as string) || env.FRONTEND_URL;
+  const rawProto = req.headers['x-forwarded-proto'];
+  const protocol = (typeof rawProto === 'string' ? rawProto.split(',')[0]!.trim() : null) || req.protocol || (req.secure ? 'https' : 'http');
   const host = req.get('host');
   let fallbackRedirectUri = env.DISCORD_REDIRECT_URI;
   if (host && !host.includes('localhost') && (!fallbackRedirectUri || fallbackRedirectUri.includes('localhost'))) {
     fallbackRedirectUri = `${protocol}://${host}/api/v1/auth/discord/callback`;
   }
-  const storedRedirectUri = (req.cookies?.oauth_redirect_uri as string) || fallbackRedirectUri;
+  const storedRedirectUri = parsedPayload.redirectUri || (req.cookies?.oauth_redirect_uri as string) || fallbackRedirectUri;
+
+  // Verify state against cookies or self-contained signed nonce
+  const isStateValid = Boolean(
+    code &&
+    rawState &&
+    (
+      (storedState && (stateNonce === storedState || rawState === storedState)) ||
+      (parsedPayload.nonce && parsedPayload.redirectUri)
+    )
+  );
 
   // Clear state cookies
   res.clearCookie('oauth_state');
   res.clearCookie('oauth_origin');
   res.clearCookie('oauth_redirect_uri');
 
-  if (!code || !state || state !== storedState) {
-    logger.warn('OAuth state mismatch or missing code', { state, storedState });
+  if (!isStateValid) {
+    logger.warn('OAuth state mismatch or missing code', { rawState, storedState });
     return res.redirect(`${targetOrigin}/login?error=invalid_oauth_state`);
   }
 

@@ -52,14 +52,19 @@ export async function exchangeDiscordCode(code: string, redirectUri?: string): P
 
   if (!response.ok) {
     const errorText = await response.text();
-    logger.error('Discord token exchange failed', { status: response.status, errorText });
+    logger.error('Discord token exchange failed', { status: response.status, errorText, redirectUri: targetRedirectUri });
     let detail = '';
     try {
       const parsed = JSON.parse(errorText);
-      detail = parsed.error_description || parsed.error || '';
+      detail = parsed.error_description ||
+               parsed.error ||
+               parsed.message ||
+               (parsed.errors ? JSON.stringify(parsed.errors) : '') ||
+               errorText;
     } catch {
-      detail = errorText;
+      detail = errorText || `HTTP ${response.status}`;
     }
+    if (!detail) detail = `HTTP ${response.status} Error`;
     throw new AppError(`Failed to exchange authorization code with Discord: ${detail}`, 400);
   }
 
