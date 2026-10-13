@@ -42,10 +42,14 @@ export async function exchangeDiscordCode(code: string, redirectUri?: string): P
     redirect_uri: targetRedirectUri,
   });
 
+  const DISCORD_USER_AGENT = 'EMSLogger (https://ems-logger-5uqk.vercel.app, 1.0.0)';
+
   const response = await fetch('https://discord.com/api/oauth2/token', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
+      'User-Agent': DISCORD_USER_AGENT,
+      'Accept': 'application/json',
     },
     body: body.toString(),
   });
@@ -65,6 +69,14 @@ export async function exchangeDiscordCode(code: string, redirectUri?: string): P
       detail = errorText || `HTTP ${response.status}`;
     }
     if (!detail) detail = `HTTP ${response.status} Error`;
+
+    if (response.status === 429 || detail.toLowerCase().includes('rate limit')) {
+      throw new AppError(
+        'Discord is temporarily rate-limiting automated requests. Please wait 10-15 minutes for Discord cooldown before trying again.',
+        429
+      );
+    }
+
     throw new AppError(`Failed to exchange authorization code with Discord: ${detail}`, 400);
   }
 
@@ -76,6 +88,8 @@ export async function fetchDiscordUserProfile(accessToken: string): Promise<Disc
   const response = await fetch('https://discord.com/api/users/@me', {
     headers: {
       Authorization: `Bearer ${accessToken}`,
+      'User-Agent': 'EMSLogger (https://ems-logger-5uqk.vercel.app, 1.0.0)',
+      'Accept': 'application/json',
     },
   });
 
