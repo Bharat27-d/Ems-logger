@@ -70,9 +70,15 @@ async function request<T>(
   }
 
   if (!response.ok) {
-    const message = data?.error?.message || response.statusText || 'An unexpected error occurred';
+    let message = data?.error?.message || response.statusText || 'An unexpected error occurred';
     const code = data?.error?.code || `HTTP_${response.status}`;
     const details = data?.error?.details;
+    if (details && Array.isArray(details) && details.length > 0) {
+      const fieldDetails = details
+        .map((d: any) => `${d.field ? `${d.field}: ` : ''}${d.message}`)
+        .join('; ');
+      message = `${message}: ${fieldDetails}`;
+    }
     throw new ApiError(message, response.status, code, details);
   }
 

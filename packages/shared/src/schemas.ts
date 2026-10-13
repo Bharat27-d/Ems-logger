@@ -15,13 +15,21 @@ export const AccountRequestCreateSchema = z.object({
 });
 
 export const AccountRequestApproveSchema = z.object({
-  initialRoleIds: z.array(z.string()).min(1),
-  customEmsId: z.string().regex(/^EMS-\d{3,6}$/).optional(),
+  initialRoleIds: z.array(z.string()).optional(),
+  roleIds: z.array(z.string()).optional(),
+  customEmsId: z.string().trim().max(30).optional().transform((val) => (val && val.length > 0 ? val : undefined)),
   reviewNotes: z.string().max(250).optional(),
-});
+}).transform((data) => ({
+  ...data,
+  initialRoleIds: (data.initialRoleIds && data.initialRoleIds.length > 0)
+    ? data.initialRoleIds
+    : (data.roleIds && data.roleIds.length > 0)
+      ? data.roleIds
+      : ['role_ems_member'],
+}));
 
 export const AccountRequestRejectSchema = z.object({
-  reviewNotes: z.string().min(3).max(250),
+  reviewNotes: z.string().min(1).max(250).default('Application rejected by department administrator'),
 });
 
 export const RoleCreateSchema = z.object({
@@ -40,7 +48,7 @@ export const RoleUpdateSchema = z.object({
 export const MemberUpdateSchema = z.object({
   displayName: z.string().min(2).max(50).trim().optional(),
   roleIds: z.array(z.string()).min(1).optional(),
-  emsId: z.string().regex(/^EMS-\d{3,6}$/).optional(),
+  emsId: z.string().trim().max(30).optional().transform((val) => (val && val.length > 0 ? val : undefined)),
 });
 
 export const MemberSuspendSchema = z.object({

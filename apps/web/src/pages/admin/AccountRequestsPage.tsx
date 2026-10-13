@@ -67,7 +67,11 @@ export const AccountRequestsPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['department-summary'] });
     },
     onError: (err: any) => {
-      setActionError(err.message || 'Approval failed');
+      let msg = err.message || 'Approval failed';
+      if (err.details && Array.isArray(err.details) && err.details.length > 0) {
+        msg = err.details.map((d: any) => `${d.field ? `${d.field}: ` : ''}${d.message}`).join(', ');
+      }
+      setActionError(msg);
     },
   });
 
@@ -83,7 +87,11 @@ export const AccountRequestsPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['department-summary'] });
     },
     onError: (err: any) => {
-      setActionError(err.message || 'Rejection failed');
+      let msg = err.message || 'Rejection failed';
+      if (err.details && Array.isArray(err.details) && err.details.length > 0) {
+        msg = err.details.map((d: any) => `${d.field ? `${d.field}: ` : ''}${d.message}`).join(', ');
+      }
+      setActionError(msg);
     },
   });
 
@@ -356,7 +364,8 @@ export const AccountRequestsPage: React.FC = () => {
               isLoading={approveMutation.isPending}
               onClick={() =>
                 approveMutation.mutate({
-                  roleIds: selectedRoleIds,
+                  initialRoleIds: selectedRoleIds.length > 0 ? selectedRoleIds : ['role_ems_member'],
+                  roleIds: selectedRoleIds.length > 0 ? selectedRoleIds : ['role_ems_member'],
                   customEmsId: customEmsId.trim() || undefined,
                   reviewNotes: reviewNotes.trim() || undefined,
                 })
