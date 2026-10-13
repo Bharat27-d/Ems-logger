@@ -85,7 +85,13 @@ router.get('/discord/callback', async (req: Request, res: Response) => {
   const state = req.query.state as string;
   const storedState = req.cookies?.oauth_state as string;
   const targetOrigin = (req.cookies?.oauth_origin as string) || env.FRONTEND_URL;
-  const storedRedirectUri = (req.cookies?.oauth_redirect_uri as string) || env.DISCORD_REDIRECT_URI;
+  const protocol = req.headers['x-forwarded-proto'] || (req.secure ? 'https' : 'http');
+  const host = req.get('host');
+  let fallbackRedirectUri = env.DISCORD_REDIRECT_URI;
+  if (host && !host.includes('localhost') && (!fallbackRedirectUri || fallbackRedirectUri.includes('localhost'))) {
+    fallbackRedirectUri = `${protocol}://${host}/api/v1/auth/discord/callback`;
+  }
+  const storedRedirectUri = (req.cookies?.oauth_redirect_uri as string) || fallbackRedirectUri;
 
   // Clear state cookies
   res.clearCookie('oauth_state');

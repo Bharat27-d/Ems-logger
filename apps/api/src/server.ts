@@ -14,6 +14,9 @@ import { getSystemSettings } from './modules/settings/settingsService.js';
 
 export const app = express();
 
+// Trust reverse proxies (Render, Cloudflare)
+app.set('trust proxy', 1);
+
 // Security HTTP Headers
 app.use(helmet());
 

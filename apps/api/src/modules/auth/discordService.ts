@@ -53,7 +53,14 @@ export async function exchangeDiscordCode(code: string, redirectUri?: string): P
   if (!response.ok) {
     const errorText = await response.text();
     logger.error('Discord token exchange failed', { status: response.status, errorText });
-    throw new AppError('Failed to exchange authorization code with Discord', 400);
+    let detail = '';
+    try {
+      const parsed = JSON.parse(errorText);
+      detail = parsed.error_description || parsed.error || '';
+    } catch {
+      detail = errorText;
+    }
+    throw new AppError(`Failed to exchange authorization code with Discord: ${detail}`, 400);
   }
 
   const data = (await response.json()) as { access_token: string };
