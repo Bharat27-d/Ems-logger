@@ -62,7 +62,11 @@ app.get('/health', (req, res) => {
     status: 'healthy',
     timestamp: new Date().toISOString(),
     service: 'EMS Logger API',
-    version: '1.0.0',
+    version: '1.0.2',
+    discordClientIdConfigured: !!env.DISCORD_CLIENT_ID && env.DISCORD_CLIENT_ID.length > 5,
+    discordSecretConfigured: !!env.DISCORD_CLIENT_SECRET && env.DISCORD_CLIENT_SECRET.length > 5,
+    discordRedirectUri: env.DISCORD_REDIRECT_URI,
+    frontendUrl: env.FRONTEND_URL,
     environment: env.NODE_ENV,
   });
 });
