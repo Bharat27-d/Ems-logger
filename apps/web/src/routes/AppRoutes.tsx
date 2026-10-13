@@ -11,6 +11,7 @@ import { UnauthorizedPage } from '../pages/auth/UnauthorizedPage';
 import { MemberDashboardPage } from '../pages/member/MemberDashboardPage';
 import { AttendanceRecordsPage } from '../pages/member/AttendanceRecordsPage';
 import { MemberProfilePage } from '../pages/member/MemberProfilePage';
+import { DepartmentDutyBoardPage } from '../pages/member/DepartmentDutyBoardPage';
 import { AdminDashboardPage } from '../pages/admin/AdminDashboardPage';
 import { AccountRequestsPage } from '../pages/admin/AccountRequestsPage';
 import { MemberManagementPage } from '../pages/admin/MemberManagementPage';
@@ -83,6 +84,7 @@ export const AppRoutes: React.FC = () => {
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="dashboard" element={<MemberDashboardPage />} />
         <Route path="attendance-records" element={<AttendanceRecordsPage />} />
+        <Route path="duty-board" element={<DepartmentDutyBoardPage />} />
         <Route path="profile" element={<MemberProfilePage />} />
 
         {/* Staff & Administrative Operations */}

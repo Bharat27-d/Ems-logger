@@ -4,6 +4,7 @@ import {
   clockOutMember,
   getActiveSession,
   getAttendanceRecords,
+  getDepartmentDutyBoard,
 } from '../modules/attendance/attendanceService.js';
 import { calculateMemberAttendanceStats } from '../modules/calculations/timeEngine.js';
 import { getSystemSettings } from '../modules/settings/settingsService.js';
@@ -17,6 +18,18 @@ const router = Router();
 
 // All attendance routes require authenticated & approved members
 router.use(requireAuth, requireApproved);
+
+/**
+ * Live Department Duty Board (Everyone's live status and duty hours)
+ */
+router.get('/duty-board', async (req: Request, res: Response) => {
+  const settings = await getSystemSettings();
+  const dutyBoard = await getDepartmentDutyBoard(settings.reportingTimezone);
+  res.json({
+    success: true,
+    data: dutyBoard,
+  });
+});
 
 /**
  * Clock In for duty

@@ -15,6 +15,7 @@ import {
   Activity,
   CalendarCheck,
   AlertTriangle,
+  Radio,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { Badge } from '../ui/Badge';
@@ -170,6 +171,11 @@ export const AppLayout: React.FC = () => {
                 <NavLink to="/dashboard" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
                   <Clock className="w-4 h-4" />
                   <span>Duty & Clock-In</span>
+                </NavLink>
+
+                <NavLink to="/duty-board" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+                  <Radio className="w-4 h-4 text-emerald-400" />
+                  <span>Department Duty Board</span>
                 </NavLink>
 
                 <NavLink to="/attendance-records" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
