@@ -4,6 +4,7 @@ import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { useAuth } from '../../contexts/AuthContext';
 import { api } from '../../api/client';
+import { toast } from '../ui/toast';
 import { User, AlertCircle, CheckCircle, ShieldCheck } from 'lucide-react';
 
 interface RenameUserModalProps {
@@ -46,14 +47,13 @@ export const RenameUserModal: React.FC<RenameUserModalProps> = ({
     try {
       await api.patch('/members/me', { displayName: trimmed });
       await refreshUser();
-      setSuccess(`Your officer name has been updated to "${trimmed}"`);
+      toast.success('Display Name Updated', `Officer name set to "${trimmed}"`);
       onRenamed?.(trimmed);
-
-      setTimeout(() => {
-        onClose();
-      }, 1000);
+      onClose();
     } catch (err: any) {
-      setError(err.message || 'Failed to update name. Please try again.');
+      const msg = err.message || 'Failed to update name. Please try again.';
+      setError(msg);
+      toast.error('Rename Failed', msg);
     } finally {
       setIsLoading(false);
     }

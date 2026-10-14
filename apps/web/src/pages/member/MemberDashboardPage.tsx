@@ -19,6 +19,7 @@ import { Badge } from '../../components/ui/badge';
 import { StatCard } from '../../components/ui/stat-card';
 import { Modal } from '../../components/ui/modal';
 import { Input } from '../../components/ui/input';
+import { toast } from '../../components/ui/toast';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card';
 import {
   Table,
@@ -91,12 +92,15 @@ export const MemberDashboardPage: React.FC = () => {
       setActionError(null);
       setClockInModalOpen(false);
       setNotes('');
+      toast.success('Clocked In for Duty', 'Your active shift timer is now running.');
       queryClient.invalidateQueries({ queryKey: ['my-attendance'] });
       queryClient.invalidateQueries({ queryKey: ['my-active-attendance'] });
       queryClient.invalidateQueries({ queryKey: ['my-attendance-summary'] });
     },
     onError: (err: any) => {
-      setActionError(err.message || 'Clock-in failed');
+      const msg = err.message || 'Clock-in failed';
+      setActionError(msg);
+      toast.error('Clock-In Failed', msg);
     },
   });
 
@@ -106,12 +110,15 @@ export const MemberDashboardPage: React.FC = () => {
       setActionError(null);
       setClockOutModalOpen(false);
       setNotes('');
+      toast.info('Shift Concluded', 'Duty hours recorded and logged successfully.');
       queryClient.invalidateQueries({ queryKey: ['my-attendance'] });
       queryClient.invalidateQueries({ queryKey: ['my-active-attendance'] });
       queryClient.invalidateQueries({ queryKey: ['my-attendance-summary'] });
     },
     onError: (err: any) => {
-      setActionError(err.message || 'Clock-out failed');
+      const msg = err.message || 'Clock-out failed';
+      setActionError(msg);
+      toast.error('Clock-Out Failed', msg);
     },
   });
 

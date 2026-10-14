@@ -14,6 +14,7 @@ import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { Modal } from '../../components/ui/modal';
 import { Input } from '../../components/ui/input';
+import { toast } from '../../components/ui/toast';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card';
 import {
   Table,
@@ -57,12 +58,13 @@ export const AccountRequestsPage: React.FC = () => {
   const approveMutation = useMutation({
     mutationFn: (payload: any) =>
       api.post(`/account-requests/${selectedRequest?.id}/approve`, payload),
-    onSuccess: () => {
+    onSuccess: (data: any) => {
       setApproveModalOpen(false);
       setSelectedRequest(null);
       setReviewNotes('');
       setCustomEmsId('');
       setActionError(null);
+      toast.success('Account Approved', data?.message || 'Officer clearance granted and EMS ID allocated.');
       queryClient.invalidateQueries({ queryKey: ['account-requests'] });
       queryClient.invalidateQueries({ queryKey: ['department-summary'] });
     },
@@ -72,6 +74,7 @@ export const AccountRequestsPage: React.FC = () => {
         msg = err.details.map((d: any) => `${d.field ? `${d.field}: ` : ''}${d.message}`).join(', ');
       }
       setActionError(msg);
+      toast.error('Approval Failed', msg);
     },
   });
 
@@ -83,6 +86,7 @@ export const AccountRequestsPage: React.FC = () => {
       setSelectedRequest(null);
       setReviewNotes('');
       setActionError(null);
+      toast.warning('Account Request Rejected', 'The recruit application was rejected.');
       queryClient.invalidateQueries({ queryKey: ['account-requests'] });
       queryClient.invalidateQueries({ queryKey: ['department-summary'] });
     },
@@ -92,6 +96,7 @@ export const AccountRequestsPage: React.FC = () => {
         msg = err.details.map((d: any) => `${d.field ? `${d.field}: ` : ''}${d.message}`).join(', ');
       }
       setActionError(msg);
+      toast.error('Rejection Failed', msg);
     },
   });
 
