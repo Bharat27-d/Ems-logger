@@ -1,5 +1,10 @@
 # EMS Logger & Attendance Management Platform
 
+> [!CAUTION]
+> **Proprietary Software — All Rights Reserved. No License Granted.**
+>
+> This repository is publicly visible **strictly for portfolio and review purposes**. No permission or license is granted to copy, reproduce, modify, distribute, host, deploy, sublicense, or create derivative works from any code, documentation, or assets in this repository without explicit prior written consent from the author.
+
 A production-grade web application engineered for managing Emergency Medical Services (EMS) personnel, active duty attendance, shift durations, administrator onboarding approvals, role-based access control (RBAC), and compliance reporting with multi-worksheet Excel workbooks.
 
 ---
@@ -22,90 +27,24 @@ A production-grade web application engineered for managing Emergency Medical Ser
 
 ---
 
-## 🏗️ Monorepo Architecture
+## 🛠️ Tech Stack
 
-```
-d:/Ems-logger/
-├── packages/
-│   └── shared/                # Shared domain types, Zod validation schemas, permission constants
-├── apps/
-│   ├── api/                   # Express + TypeScript backend, Firebase Admin SDK, ExcelJS, Vitest
-│   └── web/                   # React + Vite + Tailwind CSS frontend, TanStack Query, Recharts
-├── docs/                      # Comprehensive technical documentation
-│   ├── ARCHITECTURE.md
-│   ├── DATABASE_SCHEMA.md
-│   ├── AUTHENTICATION.md
-│   ├── AUTHORIZATION.md
-│   ├── ATTENDANCE_CALCULATIONS.md
-│   ├── EXCEL_EXPORTS.md
-│   ├── API.md
-│   ├── DEPLOYMENT.md
-│   ├── SECURITY.md
-│   ├── TESTING.md
-│   └── TROUBLESHOOTING.md
-├── firebase.json              # Firebase Hosting & emulator configuration
-├── firestore.rules            # Restrictive Firestore security rules
-├── firestore.indexes.json      # Firestore composite indexes
-└── .env.example               # Environment variables template
-```
+- **Frontend**: React, TypeScript, Vite, Tailwind CSS, TanStack Query, Recharts
+- **Backend**: Node.js, Express, TypeScript, Firebase Admin SDK, ExcelJS, Zod
+- **Database & Security**: Cloud Firestore with restrictive security rules
+- **Testing**: Vitest (covering `TimeEngine`, `Authorization`, and `ExcelService`)
 
 ---
 
-## 🚀 Quickstart Guide
+## 📄 Copyright & Terms of Use
 
-### 1. Prerequisites
-- Node.js v20+ / v22+
-- npm v10+
+**Copyright © 2026 Bharat Digrase. All Rights Reserved.**
 
-### 2. Install Dependencies
-```bash
-npm install
-```
+This source code is proprietary and confidential. Making this repository publicly viewable does **not** grant any open-source or usage license:
 
-### 3. Configure Environment Variables
-Copy `.env.example` to `.env`:
-```bash
-cp .env.example .env
-```
-Fill in your Discord Client ID, Secret, and Firebase Project ID.
+- **No Copying or Redistribution**: You may not copy, download for reuse, mirror, publish, or redistribute this codebase in whole or in part.
+- **No Derivative Works**: You may not modify, adapt, translate, or build derivative applications or services from this repository.
+- **No Commercial or Self-Hosted Use**: You may not deploy, run, or use this software (or any portion of it) for personal, organizational, or commercial purposes without written authorization from the copyright owner.
+- **GitHub Visibility Notice**: While GitHub's platform rules allow viewing public repositories, all intellectual property rights remain exclusively with the author.
 
-### 4. Run Automated Tests
-```bash
-npm test
-```
-All 11 unit and integration tests across TimeEngine, RBAC, and ExcelJS export will execute.
-
-### 5. Build for Production
-```bash
-npm run build
-```
-Builds `@ems/shared`, compiles `@ems/api` TypeScript to `dist/`, and bundles `@ems/web` to `dist/`.
-
-### 6. Development Server
-```bash
-# Start backend API (Port 5000)
-npm run dev:api
-
-# Start frontend Vite server (Port 5173)
-npm run dev:web
-```
-
----
-
-## 📋 Automated Test Summary
-- `tests/timeEngine.test.ts`:
-  - Verified mandatory midnight crossing split: 10 Oct 22:45 to 11 Oct 02:00 (Asia/Kolkata) allocating 75m and 120m (total 195m).
-  - Verified Monday 00:00:00 week boundary splitting.
-  - Verified interval overlap formula.
-- `tests/authorization.test.ts`:
-  - Verified Super Admin full capability inheritance.
-  - Verified Pending Member zero-permission isolation.
-  - Verified EMS Member duty capabilities vs administrative restriction.
-- `tests/excelService.test.ts`:
-  - Verified formula injection sanitization (`=`, `+`, `-`, `@`).
-  - Verified multi-worksheet `.xlsx` generation and physical binary reload with ExcelJS.
-
----
-
-## 📄 License
-Emergency Medical Services Operations Platform — Proprietary & Confidential.
+For licensing or permission inquiries, please contact the repository owner directly.
