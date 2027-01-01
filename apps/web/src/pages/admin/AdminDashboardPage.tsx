@@ -164,9 +164,9 @@ const AdminDashboardContent: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <Badge variant="active" dot className="px-2.5 py-1 text-xs">
-            {activeSessions.length} MEMBERS ON DUTY
+            {activeSessions.length} ON DUTY
           </Badge>
           <Link
             to="/admin/duty-board"
@@ -175,7 +175,55 @@ const AdminDashboardContent: React.FC = () => {
             <Radio className="w-3.5 h-3.5" />
             <span>Live Duty Board</span>
           </Link>
+          <Link
+            to="/admin/announcements"
+            className="inline-flex items-center justify-center gap-1.5 h-8 rounded-md px-3 text-xs border border-input bg-card hover:bg-accent font-medium transition-colors"
+          >
+            <span>Post Notice</span>
+          </Link>
+          <Link
+            to="/admin/reports"
+            className="inline-flex items-center justify-center gap-1.5 h-8 rounded-md px-3 text-xs border border-input bg-card hover:bg-accent font-medium transition-colors"
+          >
+            <span>Export Excel</span>
+          </Link>
         </div>
+      </div>
+
+      {/* Quick Command Action Bar */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <Link
+          to="/admin/account-requests"
+          className="p-3 rounded-xl border border-border bg-card/80 hover:border-primary/40 transition-colors flex items-center justify-between text-xs"
+        >
+          <span className="font-medium text-foreground">Onboarding Queue</span>
+          <Badge variant={summary?.pendingRequestsCount ? 'warning' : 'neutral'} className="font-mono">
+            {summary?.pendingRequestsCount ?? 0}
+          </Badge>
+        </Link>
+        <Link
+          to="/admin/corrections"
+          className="p-3 rounded-xl border border-border bg-card/80 hover:border-primary/40 transition-colors flex items-center justify-between text-xs"
+        >
+          <span className="font-medium text-foreground">Shift Corrections</span>
+          <span className="text-[11px] text-primary font-medium">Review →</span>
+        </Link>
+        <Link
+          to="/admin/loa"
+          className="p-3 rounded-xl border border-border bg-card/80 hover:border-primary/40 transition-colors flex items-center justify-between text-xs"
+        >
+          <span className="font-medium text-foreground">LOA Approvals</span>
+          <span className="text-[11px] text-primary font-medium">Review →</span>
+        </Link>
+        <Link
+          to="/admin/duty-board"
+          className="p-3 rounded-xl border border-border bg-card/80 hover:border-primary/40 transition-colors flex items-center justify-between text-xs"
+        >
+          <span className="font-medium text-foreground">Overdue Shifts</span>
+          <Badge variant={summary?.openAnomaliesCount ? 'danger' : 'neutral'} className="font-mono">
+            {summary?.openAnomaliesCount ?? 0}
+          </Badge>
+        </Link>
       </div>
 
       {/* 6 Key Operational Summary Cards */}

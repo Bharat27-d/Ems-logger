@@ -21,27 +21,27 @@ export const StatCard: React.FC<StatCardProps> = ({
   className,
 }) => {
   const variantIndicator = {
-    default: 'text-muted-foreground',
-    danger: 'text-rose-400',
-    warning: 'text-amber-400',
-    success: 'text-emerald-400',
+    default: 'text-muted-foreground bg-muted/50 border-border/60',
+    danger: 'text-rose-400 bg-rose-500/10 border-rose-500/20',
+    warning: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
+    success: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
   };
 
   return (
     <div
       className={cn(
-        'rounded-lg border border-border bg-card p-4 shadow-xs transition-colors hover:border-border/80 text-card-foreground',
+        'rounded-xl border border-border/90 bg-card/95 p-4 shadow-xs transition-all hover:border-border text-card-foreground',
         className
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
+        <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
           {title}
         </span>
         {icon && (
           <div
             className={cn(
-              'h-7 w-7 rounded-md border border-border/60 bg-muted/40 flex items-center justify-center shrink-0',
+              'h-7 w-7 rounded-lg border flex items-center justify-center shrink-0',
               variantIndicator[variant]
             )}
           >
@@ -51,7 +51,7 @@ export const StatCard: React.FC<StatCardProps> = ({
       </div>
 
       <div className="mt-2.5 flex items-baseline gap-2">
-        <span className="text-2xl font-semibold tracking-tight font-mono text-foreground">
+        <span className="text-2xl font-bold tracking-tight font-mono tabular-nums text-foreground">
           {value}
         </span>
         {trend && <span className="text-xs text-muted-foreground font-mono">{trend}</span>}

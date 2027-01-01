@@ -7,20 +7,24 @@ import {
   StopCircle,
   Calendar,
   History,
-  TrendingUp,
   Award,
   AlertCircle,
-  CheckCircle2,
   Coffee,
   Megaphone,
   FileHeart,
   Truck,
   MapPin,
+  Radio,
+  Users,
+  CalendarOff,
+  FileEdit,
+  ArrowRight,
+  CheckCircle2,
 } from 'lucide-react';
 import { api } from '../../api/client';
+import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
-import { StatCard } from '../../components/ui/stat-card';
 import { Modal } from '../../components/ui/modal';
 import { Input } from '../../components/ui/input';
 import { toast } from '../../components/ui/toast';
@@ -38,6 +42,8 @@ import {
   MemberAttendanceStats,
   DutyStatusCode,
   DepartmentAnnouncement,
+  ActiveRosterEntry,
+  EpcrOutcome,
 } from '@ems/shared';
 import { format } from 'date-fns';
 
@@ -47,26 +53,46 @@ interface MemberSummaryExtended extends MemberAttendanceStats {
   epcrCountAllTime?: number;
 }
 
-const TEN_CODE_OPTIONS: { code: DutyStatusCode; label: string }[] = [
-  { code: '10-8', label: '10-8 Available' },
-  { code: '10-97', label: '10-97 En Route' },
-  { code: '10-23', label: '10-23 On Scene' },
-  { code: '10-15', label: '10-15 Transporting' },
-  { code: '10-7', label: '10-7 Break / OOS' },
+const TEN_CODE_OPTIONS: { code: DutyStatusCode; short: string; label: string }[] = [
+  { code: '10-8', short: '10-8', label: 'Available' },
+  { code: '10-97', short: '10-97', label: 'En Route' },
+  { code: '10-23', short: '10-23', label: 'On Scene' },
+  { code: '10-15', short: '10-15', label: 'Transporting' },
+  { code: '10-7', short: '10-7', label: 'Break / OOS' },
 ];
 
 export const MemberDashboardPage: React.FC = () => {
+  const { user } = useAuth();
   const queryClient = useQueryClient();
+
   const [elapsedTime, setElapsedTime] = useState<string>('00:00:00');
-  const [clockInModalOpen, setClockInModalOpen] = useState(false);
   const [clockOutModalOpen, setClockOutModalOpen] = useState(false);
   const [editUnitModalOpen, setEditUnitModalOpen] = useState(false);
-  const [notes, setNotes] = useState('');
-  const [unitCallsign, setUnitCallsign] = useState('');
-  const [station, setStation] = useState('');
-  const [partnerName, setPartnerName] = useState('');
+  const [quickEpcrOpen, setQuickEpcrOpen] = useState(false);
+
+  // Smart remembered defaults for 1-click clock-in
+  const [unitCallsign, setUnitCallsign] = useState(
+    () => localStorage.getItem('ems_last_unit') || ''
+  );
+  const [station, setStation] = useState(
+    () => localStorage.getItem('ems_last_station') || ''
+  );
+  const [partnerName, setPartnerName] = useState(
+    () => localStorage.getItem('ems_last_partner') || ''
+  );
   const [dutyStatusCode, setDutyStatusCode] = useState<DutyStatusCode>('10-8');
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [shiftNotes, setShiftNotes] = useState('');
+  const [clockOutNotes, setClockOutNotes] = useState('');
+
+  // Quick ePCR modal state
+  const [patientName, setPatientName] = useState('');
+  const [incidentLocation, setIncidentLocation] = useState('');
+  const [incidentType, setIncidentType] = useState('MVA / Traffic Collision');
+  const [injuries, setInjuries] = useState('');
+  const [treatmentGiven, setTreatmentGiven] = useState('');
+  const [outcome, setOutcome] = useState<EpcrOutcome>('transported');
+  const [billingAmount, setBillingAmount] = useState('750');
+  const [epcrError, setEpcrError] = useState<string | null>(null);
 
   const { data: config } = useQuery<{
     stations: string[];
@@ -76,12 +102,28 @@ export const MemberDashboardPage: React.FC = () => {
     queryFn: () => api.get('/operations/config'),
   });
 
+  // Pre-fill defaults once config arrives if empty
+  useEffect(() => {
+    if (!config) return;
+    if (!unitCallsign && config.units?.length) {
+      setUnitCallsign(config.units[0]!);
+    }
+    if (!station && config.stations?.length) {
+      setStation(config.stations[0]!);
+    }
+  }, [config, unitCallsign, station]);
+
   const { data: announcements } = useQuery<DepartmentAnnouncement[]>({
     queryKey: ['announcements'],
     queryFn: () => api.get('/operations/announcements'),
   });
 
-  // Fetch Member Attendance & Active Session
+  const { data: activeRoster } = useQuery<ActiveRosterEntry[]>({
+    queryKey: ['active-duty-roster'],
+    queryFn: () => api.get('/attendance/active-roster'),
+    refetchInterval: 15000,
+  });
+
   const { data: attendanceData, isLoading: loadingAttendance } = useQuery<{
     activeSession: AttendanceSession | null;
     recentSessions: AttendanceSession[];
@@ -91,7 +133,6 @@ export const MemberDashboardPage: React.FC = () => {
     refetchInterval: 10000,
   });
 
-  // Fetch Member Calculated Summary
   const { data: summary } = useQuery<MemberSummaryExtended>({
     queryKey: ['my-attendance-summary'],
     queryFn: () => api.get('/attendance/me/summary'),
@@ -101,7 +142,6 @@ export const MemberDashboardPage: React.FC = () => {
   const isOnDuty = !!activeSession;
   const isOnBreak = !!activeSession?.breakStartedAt;
 
-  // Live elapsed timer for active session (excluding completed break time)
   useEffect(() => {
     if (!activeSession) {
       setElapsedTime('00:00:00');
@@ -146,17 +186,16 @@ export const MemberDashboardPage: React.FC = () => {
       partnerName?: string;
       dutyStatusCode?: DutyStatusCode;
     }) => api.post('/attendance/clock-in', payload),
-    onSuccess: () => {
-      setActionError(null);
-      setClockInModalOpen(false);
-      setNotes('');
-      toast.success('Clocked In for Duty', 'Your active shift timer is now running.');
+    onSuccess: (_data, vars) => {
+      localStorage.setItem('ems_last_unit', vars.unitCallsign || '');
+      localStorage.setItem('ems_last_station', vars.station || '');
+      localStorage.setItem('ems_last_partner', vars.partnerName || '');
+      setShiftNotes('');
+      toast.success('On Duty', `${vars.unitCallsign || 'Shift'} started. Timer is running.`);
       invalidateAttendance();
     },
     onError: (err: any) => {
-      const msg = err.message || 'Clock-in failed';
-      setActionError(msg);
-      toast.error('Clock-In Failed', msg);
+      toast.error('Clock-In Failed', err.message || 'Could not start shift');
     },
   });
 
@@ -164,7 +203,7 @@ export const MemberDashboardPage: React.FC = () => {
     mutationFn: (payload: any) => api.patch('/attendance/active', payload),
     onSuccess: () => {
       setEditUnitModalOpen(false);
-      toast.success('Shift Updated', 'Your live unit status has been updated.');
+      toast.success('Shift Updated', 'Unit / radio status updated.');
       invalidateAttendance();
     },
     onError: (err: any) => {
@@ -175,17 +214,30 @@ export const MemberDashboardPage: React.FC = () => {
   const clockOutMutation = useMutation({
     mutationFn: (notesText?: string) => api.post('/attendance/clock-out', { notes: notesText }),
     onSuccess: () => {
-      setActionError(null);
       setClockOutModalOpen(false);
-      setNotes('');
-      toast.info('Shift Concluded', 'Duty hours recorded and logged successfully.');
+      setClockOutNotes('');
+      toast.info('Shift Concluded', 'Duty hours recorded and finalized.');
       invalidateAttendance();
     },
     onError: (err: any) => {
-      const msg = err.message || 'Clock-out failed';
-      setActionError(msg);
-      toast.error('Clock-Out Failed', msg);
+      toast.error('Clock-Out Failed', err.message || 'Could not clock out');
     },
+  });
+
+  const quickEpcrMutation = useMutation({
+    mutationFn: (payload: any) => api.post('/epcr', payload),
+    onSuccess: () => {
+      setQuickEpcrOpen(false);
+      setPatientName('');
+      setIncidentLocation('');
+      setInjuries('');
+      setTreatmentGiven('');
+      setEpcrError(null);
+      toast.success('ePCR Logged', 'Patient Care Report saved.');
+      queryClient.invalidateQueries({ queryKey: ['epcr-reports'] });
+      queryClient.invalidateQueries({ queryKey: ['my-attendance-summary'] });
+    },
+    onError: (err: any) => setEpcrError(err.message || 'Failed to log ePCR'),
   });
 
   const formatHours = (mins: number | undefined) => {
@@ -193,139 +245,105 @@ export const MemberDashboardPage: React.FC = () => {
     return `${(mins / 60).toFixed(1)}h`;
   };
 
-  const pinnedAnnouncements = (announcements || []).filter((a) => a.pinned).slice(0, 2);
   const weeklyHours = (summary?.currentWeekMinutes || 0) / 60;
   const quotaHours = summary?.weeklyQuotaHours ?? 6;
   const quotaPct = quotaHours > 0 ? Math.min(100, Math.round((weeklyHours / quotaHours) * 100)) : 100;
+  const visibleNotices = (announcements || []).slice(0, 3);
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border">
+      {/* Greeting & Quick Actions Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-foreground flex items-center gap-2">
-            <Clock className="w-5 h-5 text-primary" />
-            Duty & Clock-In Dispatch
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+            Welcome back, {user?.displayName?.split(' ')[0] || 'Medic'}
           </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Real-time shift tracking, unit status codes, break timer, and weekly quota progress
+          <p className="text-xs text-muted-foreground mt-0.5 flex flex-wrap items-center gap-2">
+            <span className="font-mono text-foreground font-medium">{user?.emsId || 'PENDING ID'}</span>
+            {user?.emsRank && <span>• {user.emsRank}</span>}
+            <span>• {activeRoster?.length ?? 0} medic(s) currently on duty</span>
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <Link to="/epcr">
-            <Button variant="outline" size="sm" icon={<FileHeart className="w-3.5 h-3.5" />}>
-              Log ePCR Call
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setEpcrError(null);
+              setQuickEpcrOpen(true);
+            }}
+            icon={<FileHeart className="w-3.5 h-3.5 text-rose-400" />}
+          >
+            Quick Log ePCR
+          </Button>
+          <Link to="/loa">
+            <Button variant="outline" size="sm" icon={<CalendarOff className="w-3.5 h-3.5 text-sky-400" />}>
+              Request LOA
             </Button>
           </Link>
-          {isOnDuty ? (
-            <Badge variant={isOnBreak ? 'warning' : 'active'} dot className="px-2.5 py-1">
-              {isOnBreak ? 'ON BREAK (10-7)' : `ACTIVE: ${activeSession?.dutyStatusCode || '10-8'}`}
-            </Badge>
-          ) : (
-            <Badge variant="neutral" dot className="px-2.5 py-1">
-              STATUS: OFF DUTY
-            </Badge>
-          )}
         </div>
       </div>
 
-      {/* Pinned Command Announcements / Shift Handover */}
-      {pinnedAnnouncements.length > 0 && (
-        <div className="space-y-2">
-          {pinnedAnnouncements.map((ann) => (
-            <div
-              key={ann.id}
-              className={`p-3.5 rounded-lg border text-xs flex items-start gap-3 ${
-                ann.priority === 'urgent'
-                  ? 'bg-destructive/10 border-destructive/30 text-foreground'
-                  : ann.priority === 'important'
-                    ? 'bg-amber-500/10 border-amber-500/30 text-foreground'
-                    : 'bg-primary/10 border-primary/25 text-foreground'
-              }`}
-            >
-              <Megaphone className="w-4 h-4 text-primary shrink-0 mt-0.5" />
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-semibold">{ann.title}</span>
-                  <Badge variant="outline" className="text-[10px]">
-                    {ann.category.replace('_', ' ').toUpperCase()}
-                  </Badge>
-                </div>
-                <p className="text-muted-foreground mt-0.5">{ann.content}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Primary Operational Console Card */}
-      <Card className="border-border">
-        <CardContent className="p-5 sm:p-6 space-y-5">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                  Live Dispatch Session
-                </span>
-                {isOnDuty ? (
-                  <Badge variant={isOnBreak ? 'warning' : 'active'} dot>
-                    {isOnBreak ? 'ON BREAK' : 'ACTIVE SHIFT'}
-                  </Badge>
-                ) : (
-                  <Badge variant="neutral">OFFLINE</Badge>
-                )}
-              </div>
-
-              {isOnDuty ? (
-                <div className="space-y-1">
-                  <div className="text-3xl sm:text-4xl font-bold font-mono tracking-tight text-foreground flex items-baseline gap-3">
-                    <span className={isOnBreak ? 'text-amber-400' : 'text-emerald-400'}>{elapsedTime}</span>
-                    <span className="text-xs font-mono text-muted-foreground uppercase font-normal">
-                      {isOnBreak ? 'PAUSED (BREAK)' : 'NET DUTY TIME'}
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <span>
-                      Clocked in at{' '}
-                      <span className="font-mono text-foreground font-medium">
-                        {format(new Date(activeSession.clockInAt), 'HH:mm:ss')}
-                      </span>
-                    </span>
+      {/* HERO SHIFT COMMAND CONSOLE */}
+      <Card
+        className={
+          isOnDuty
+            ? isOnBreak
+              ? 'border-amber-500/40 bg-gradient-to-br from-amber-500/5 via-card to-card'
+              : 'border-emerald-500/40 bg-gradient-to-br from-emerald-500/5 via-card to-card'
+            : 'border-border'
+        }
+      >
+        <CardContent className="p-5 sm:p-6">
+          {isOnDuty ? (
+            <div className="space-y-5">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Badge variant={isOnBreak ? 'warning' : 'active'} dot>
+                      {isOnBreak ? 'ON BREAK (10-7)' : 'SHIFT ACTIVE'}
+                    </Badge>
                     {activeSession.unitCallsign && (
-                      <span className="inline-flex items-center gap-1 text-foreground font-mono">
+                      <Badge variant="outline" className="font-mono gap-1">
                         <Truck className="w-3 h-3 text-primary" /> {activeSession.unitCallsign}
-                      </span>
+                      </Badge>
                     )}
                     {activeSession.station && (
-                      <span className="inline-flex items-center gap-1 text-foreground">
+                      <Badge variant="outline" className="gap-1">
                         <MapPin className="w-3 h-3 text-primary" /> {activeSession.station}
-                      </span>
+                      </Badge>
                     )}
                     {activeSession.partnerName && (
-                      <span className="text-foreground">• Partner: {activeSession.partnerName}</span>
+                      <Badge variant="outline" className="gap-1">
+                        <Users className="w-3 h-3 text-sky-400" /> {activeSession.partnerName}
+                      </Badge>
                     )}
-                  </p>
-                  {activeSession.notes && (
-                    <p className="text-[11px] text-muted-foreground italic">Note: {activeSession.notes}</p>
-                  )}
-                </div>
-              ) : (
-                <div className="space-y-1">
-                  <div className="text-2xl sm:text-3xl font-semibold font-mono tracking-tight text-muted-foreground">
-                    00:00:00
                   </div>
+
+                  <div className="flex items-baseline gap-3">
+                    <span
+                      className={`text-4xl sm:text-5xl font-bold font-mono tabular-nums tracking-tight ${
+                        isOnBreak ? 'text-amber-400' : 'text-emerald-400'
+                      }`}
+                    >
+                      {elapsedTime}
+                    </span>
+                    <span className="text-xs font-mono text-muted-foreground uppercase">
+                      {isOnBreak ? 'Break Paused' : 'Net Shift Time'}
+                    </span>
+                  </div>
+
                   <p className="text-xs text-muted-foreground">
-                    Ready for duty deployment. Select your unit and station to clock in.
+                    Started at{' '}
+                    <span className="font-mono text-foreground">
+                      {format(new Date(activeSession.clockInAt), 'HH:mm:ss')}
+                    </span>
+                    {activeSession.notes ? ` • "${activeSession.notes}"` : ''}
                   </p>
                 </div>
-              )}
-            </div>
 
-            {/* Action Triggers */}
-            <div className="shrink-0 flex flex-wrap items-center gap-2">
-              {isOnDuty ? (
-                <>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <Button
                     variant="outline"
                     size="default"
@@ -337,378 +355,458 @@ export const MemberDashboardPage: React.FC = () => {
                     }}
                     icon={<Truck className="w-4 h-4" />}
                   >
-                    Edit Unit
+                    Switch Unit
                   </Button>
                   <Button
                     variant="outline"
                     size="default"
                     isLoading={updateShiftMutation.isPending}
                     onClick={() =>
-                      updateShiftMutation.mutate({
-                        breakAction: isOnBreak ? 'end' : 'start',
-                      })
+                      updateShiftMutation.mutate({ breakAction: isOnBreak ? 'end' : 'start' })
                     }
-                    icon={<Coffee className="w-4 h-4" />}
+                    icon={<Coffee className="w-4 h-4 text-amber-400" />}
                   >
-                    {isOnBreak ? 'Resume Duty' : 'Take Break (10-7)'}
+                    {isOnBreak ? 'Resume Duty' : 'Break (10-7)'}
                   </Button>
                   <Button
-                    onClick={() => {
-                      setActionError(null);
-                      setNotes('');
-                      setClockOutModalOpen(true);
-                    }}
                     variant="destructive"
                     size="default"
+                    onClick={() => {
+                      setClockOutNotes('');
+                      setClockOutModalOpen(true);
+                    }}
                     icon={<StopCircle className="w-4 h-4" />}
-                    className="font-medium px-5"
+                    className="px-5 font-semibold"
                   >
-                    Clock Out
+                    End Shift
                   </Button>
-                </>
-              ) : (
-                <Button
-                  onClick={() => {
-                    setActionError(null);
-                    setNotes('');
-                    setUnitCallsign((prev) => prev || config?.units?.[0] || '');
-                    setStation((prev) => prev || config?.stations?.[0] || '');
-                    setClockInModalOpen(true);
-                  }}
-                  variant="default"
-                  size="default"
-                  icon={<PlayCircle className="w-4 h-4" />}
-                  className="w-full sm:w-auto font-medium px-5"
-                >
-                  Clock In for Duty
-                </Button>
-              )}
-            </div>
-          </div>
+                </div>
+              </div>
 
-          {/* Live 10-Code & Unit Switcher while on duty */}
-          {isOnDuty && (
-            <div className="pt-4 border-t border-border/60 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-semibold text-muted-foreground uppercase mr-1">
-                  Radio Status:
+              {/* 1-Click 10-Code Status Bar */}
+              <div className="pt-4 border-t border-border/60 flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mr-1">
+                  Radio 10-Code:
                 </span>
-                {TEN_CODE_OPTIONS.map((item) => (
-                  <button
-                    key={item.code}
-                    disabled={isOnBreak || updateShiftMutation.isPending}
-                    title={isOnBreak ? 'Resume duty from break to change 10-code' : item.label}
-                    onClick={() => updateShiftMutation.mutate({ dutyStatusCode: item.code })}
-                    className={`px-2.5 py-1 rounded-md text-xs font-mono border transition-colors cursor-pointer ${
-                      activeSession?.dutyStatusCode === item.code
-                        ? 'bg-primary text-primary-foreground border-primary font-semibold'
-                        : 'bg-muted/40 text-muted-foreground border-border hover:text-foreground'
-                    } disabled:opacity-50 disabled:cursor-not-allowed`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
+                {TEN_CODE_OPTIONS.map((item) => {
+                  const selected = activeSession?.dutyStatusCode === item.code;
+                  return (
+                    <button
+                      key={item.code}
+                      disabled={isOnBreak || updateShiftMutation.isPending}
+                      onClick={() => updateShiftMutation.mutate({ dutyStatusCode: item.code })}
+                      className={`px-3 py-1.5 rounded-lg text-xs border transition-all cursor-pointer flex items-center gap-1.5 ${
+                        selected
+                          ? 'bg-primary text-primary-foreground border-primary font-semibold shadow-xs'
+                          : 'bg-background/60 text-muted-foreground border-border hover:text-foreground hover:border-border/80'
+                      } disabled:opacity-50 disabled:cursor-not-allowed`}
+                    >
+                      <span className="font-mono font-bold">{item.short}</span>
+                      <span className="hidden sm:inline opacity-90">{item.label}</span>
+                    </button>
+                  );
+                })}
                 {isOnBreak && (
                   <span className="text-[11px] text-amber-400 ml-1">
-                    Resume from break to switch 10-codes
+                    Resume from break to change 10-code
                   </span>
                 )}
+              </div>
+            </div>
+          ) : (
+            /* 1-CLICK INLINE CLOCK-IN BAR (NO MODAL REQUIRED) */
+            <div className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="neutral" dot>
+                      STANDBY • OFF DUTY
+                    </Badge>
+                    <span className="text-xs text-muted-foreground">
+                      Your last unit & station are pre-selected
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+                <div className="space-y-1 text-xs">
+                  <label className="font-medium text-muted-foreground block">Unit / Callsign</label>
+                  <select
+                    value={unitCallsign}
+                    onChange={(e) => setUnitCallsign(e.target.value)}
+                    className="w-full h-9 px-2.5 bg-background/70 border border-input rounded-md text-xs text-foreground"
+                  >
+                    <option value="">Unassigned</option>
+                    {(config?.units || ['Rescue-1', 'Rescue-2', 'Medic-10', 'MedEvac-1']).map((u) => (
+                      <option key={u} value={u}>
+                        {u}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1 text-xs">
+                  <label className="font-medium text-muted-foreground block">Hospital / Station</label>
+                  <select
+                    value={station}
+                    onChange={(e) => setStation(e.target.value)}
+                    className="w-full h-9 px-2.5 bg-background/70 border border-input rounded-md text-xs text-foreground"
+                  >
+                    <option value="">General Patrol</option>
+                    {(config?.stations || ['Pillbox Hill Medical Center', 'Sandy Shores Medical Center']).map(
+                      (s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      )
+                    )}
+                  </select>
+                </div>
+
+                <div className="space-y-1 text-xs">
+                  <label className="font-medium text-muted-foreground block">Partner (Optional)</label>
+                  <Input
+                    value={partnerName}
+                    onChange={(e) => setPartnerName(e.target.value)}
+                    placeholder="Riding with..."
+                  />
+                </div>
+
+                <div className="space-y-1 text-xs">
+                  <label className="font-medium text-muted-foreground block">Shift Note (Optional)</label>
+                  <Input
+                    value={shiftNotes}
+                    onChange={(e) => setShiftNotes(e.target.value)}
+                    placeholder="Air standby, FTO, etc."
+                  />
+                </div>
+
+                <Button
+                  variant="default"
+                  size="default"
+                  isLoading={clockInMutation.isPending}
+                  onClick={() =>
+                    clockInMutation.mutate({
+                      unitCallsign: unitCallsign || undefined,
+                      station: station || undefined,
+                      partnerName: partnerName || undefined,
+                      notes: shiftNotes || undefined,
+                      dutyStatusCode,
+                    })
+                  }
+                  icon={<PlayCircle className="w-4 h-4" />}
+                  className="w-full font-semibold shadow-sm"
+                >
+                  Start Shift
+                </Button>
               </div>
             </div>
           )}
         </CardContent>
       </Card>
 
-      {/* Weekly Quota Progress Bar */}
-      <Card>
-        <CardContent className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="text-xs font-semibold text-foreground flex items-center gap-2">
-              Weekly Duty Quota Progress
-              {summary?.isOnLoa ? (
-                <Badge variant="info" className="text-[10px]">ON APPROVED LOA (EXEMPT)</Badge>
-              ) : weeklyHours >= quotaHours ? (
-                <Badge variant="success" className="text-[10px]">QUOTA MET</Badge>
+      {/* MAIN 2-COLUMN CONVENIENT WORKSPACE */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Left 2 Columns: On-Duty Units + Recent Shifts */}
+        <div className="lg:col-span-2 space-y-6">
+          {/* Who's On Duty Right Now */}
+          <Card>
+            <CardHeader className="py-3.5 px-5 border-b border-border/60 flex flex-row items-center justify-between space-y-0">
+              <div className="flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                <CardTitle className="text-sm font-semibold">
+                  Units Currently On Duty ({activeRoster?.length ?? 0})
+                </CardTitle>
+              </div>
+              <Link
+                to="/active-roster"
+                className="text-xs text-primary hover:underline flex items-center gap-1 font-medium"
+              >
+                Full Roster <ArrowRight className="w-3 h-3" />
+              </Link>
+            </CardHeader>
+
+            <CardContent className="p-4">
+              {!activeRoster || activeRoster.length === 0 ? (
+                <div className="py-6 text-center text-xs text-muted-foreground">
+                  No units currently on duty. Start your shift above to go live!
+                </div>
               ) : (
-                <Badge variant="warning" className="text-[10px]">IN PROGRESS</Badge>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {activeRoster.slice(0, 6).map((unit) => (
+                    <div
+                      key={unit.uid}
+                      className="p-3 rounded-lg border border-border/70 bg-muted/25 flex items-center justify-between gap-2"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {unit.discordAvatarUrl ? (
+                          <img
+                            src={unit.discordAvatarUrl}
+                            alt={unit.displayName}
+                            className="w-8 h-8 rounded-full border border-border object-cover shrink-0"
+                          />
+                        ) : (
+                          <div className="w-8 h-8 rounded-full bg-secondary border border-border flex items-center justify-center font-semibold text-[10px] shrink-0">
+                            {unit.displayName.substring(0, 2).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-foreground truncate">
+                            {unit.displayName}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground truncate">
+                            <span className="font-mono text-foreground">
+                              {unit.unitCallsign || 'Patrol'}
+                            </span>
+                            {unit.station ? ` • ${unit.station.split(' ')[0]}` : ''}
+                          </div>
+                        </div>
+                      </div>
+                      <Badge
+                        variant={unit.isOnBreak ? 'warning' : 'active'}
+                        className="font-mono text-[10px] shrink-0"
+                      >
+                        {unit.dutyStatusCode}
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
               )}
-            </div>
-            <p className="text-[11px] text-muted-foreground">
-              {weeklyHours.toFixed(1)}h logged out of {quotaHours}h weekly target • {summary?.epcrCountAllTime ?? 0} total ePCR reports logged
-            </p>
-          </div>
-          <div className="w-full sm:w-64 space-y-1">
-            <div className="flex justify-between text-[11px] font-mono text-muted-foreground">
-              <span>{weeklyHours.toFixed(1)}h</span>
-              <span>{quotaPct}%</span>
-            </div>
-            <div className="w-full h-2 rounded-full bg-secondary overflow-hidden border border-border/50">
-              <div
-                className={`h-full transition-all ${
-                  summary?.isOnLoa || weeklyHours >= quotaHours ? 'bg-emerald-400' : 'bg-primary'
-                }`}
-                style={{ width: `${quotaPct}%` }}
-              />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+            </CardContent>
+          </Card>
 
-      {/* Summary Duty Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <StatCard
-          title="Today's Hours"
-          value={formatHours(summary?.todayMinutes)}
-          subtitle="Midnight split allocated today"
-          icon={<Clock className="w-3.5 h-3.5" />}
-          variant="default"
-        />
+          {/* Recent Shifts Table */}
+          <Card>
+            <CardHeader className="py-3.5 px-5 border-b border-border/60 flex flex-row items-center justify-between space-y-0">
+              <div>
+                <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                  <History className="w-4 h-4 text-muted-foreground" />
+                  My Recent Shifts
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Forgot a shift? Report it directly from My Shifts
+                </CardDescription>
+              </div>
+              <Link
+                to="/attendance-records"
+                className="text-xs text-primary hover:underline flex items-center gap-1 font-medium"
+              >
+                All Shifts & Missed <ArrowRight className="w-3 h-3" />
+              </Link>
+            </CardHeader>
 
-        <StatCard
-          title="Current Week"
-          value={formatHours(summary?.currentWeekMinutes)}
-          subtitle="Monday 00:00 to current"
-          icon={<Calendar className="w-3.5 h-3.5" />}
-          variant="success"
-        />
-
-        <StatCard
-          title="Previous Week"
-          value={formatHours(summary?.previousWeekMinutes)}
-          subtitle="Full 7-day reporting cycle"
-          icon={<TrendingUp className="w-3.5 h-3.5" />}
-          variant="default"
-        />
-
-        <StatCard
-          title="Career Lifetime"
-          value={formatHours(summary?.lifetimeCompletedMinutes)}
-          subtitle={`${summary?.completedSessionsCount || 0} completed shifts`}
-          icon={<Award className="w-3.5 h-3.5" />}
-          variant="default"
-        />
-      </div>
-
-      {/* Recent Duty Shifts Table */}
-      <Card>
-        <CardHeader className="py-4 px-5 border-b border-border/60 flex flex-row items-center justify-between space-y-0">
-          <div>
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
-              <History className="w-4 h-4 text-muted-foreground" />
-              Recent Duty Shifts
-            </CardTitle>
-            <CardDescription className="text-xs text-muted-foreground mt-0.5">
-              Showing recent attendance logs for your active account
-            </CardDescription>
-          </div>
-          <span className="text-xs font-mono text-muted-foreground">
-            {attendanceData?.recentSessions?.length || 0} RECORDS
-          </span>
-        </CardHeader>
-
-        <CardContent className="p-0">
-          <Table className="border-0 rounded-none">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Shift Date</TableHead>
-                <TableHead>Unit / Station</TableHead>
-                <TableHead>Clock In</TableHead>
-                <TableHead>Clock Out</TableHead>
-                <TableHead>Duration</TableHead>
-                <TableHead className="text-right">Status</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {loadingAttendance ? (
-                <TableRow>
-                  <TableCell colSpan={6} className="py-8 text-center text-xs text-muted-foreground">
-                    Loading shift records...
-                  </TableCell>
-                </TableRow>
-              ) : !attendanceData?.recentSessions || attendanceData.recentSessions.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={6} className="py-8 text-center text-xs text-muted-foreground">
-                    No recorded duty sessions found. Clock in to begin logging hours.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                attendanceData.recentSessions.map((session) => (
-                  <TableRow key={session.id}>
-                    <TableCell className="text-xs text-foreground font-medium">
-                      {format(new Date(session.clockInAt), 'yyyy-MM-dd')}
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">
-                      <div className="font-mono text-foreground">{session.unitCallsign || '—'}</div>
-                      <div className="text-[10px] truncate max-w-[160px]">{session.station || ''}</div>
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground font-mono">
-                      {format(new Date(session.clockInAt), 'HH:mm:ss')}
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground font-mono">
-                      {session.clockOutAt ? format(new Date(session.clockOutAt), 'HH:mm:ss') : '—'}
-                    </TableCell>
-                    <TableCell className="text-xs font-mono font-medium text-foreground">
-                      {session.durationSeconds !== null
-                        ? `${(session.durationSeconds / 3600).toFixed(2)}h (${Math.floor(session.durationSeconds / 60)}m)`
-                        : 'In Progress'}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {session.status === 'in_progress' ? (
-                        <Badge variant="active" dot>
-                          IN PROGRESS
-                        </Badge>
-                      ) : session.forcedClockOutBy ? (
-                        <Badge variant="warning">FORCED OUT</Badge>
-                      ) : (
-                        <Badge variant="neutral">COMPLETED</Badge>
-                      )}
-                    </TableCell>
+            <CardContent className="p-0">
+              <Table className="border-0 rounded-none">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Unit & Station</TableHead>
+                    <TableHead>In → Out</TableHead>
+                    <TableHead>Net Time</TableHead>
+                    <TableHead className="text-right">Status</TableHead>
                   </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {loadingAttendance ? (
+                    <TableRow>
+                      <TableCell colSpan={5} className="py-8 text-center text-xs text-muted-foreground">
+                        Loading shifts...
+                      </TableCell>
+                    </TableRow>
+                  ) : !attendanceData?.recentSessions?.length ? (
+                    <TableRow>
+                      <TableCell colSpan={5} className="py-8 text-center text-xs text-muted-foreground">
+                        No shifts logged yet.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    attendanceData.recentSessions.slice(0, 6).map((s) => (
+                      <TableRow key={s.id}>
+                        <TableCell className="text-xs font-medium">
+                          {format(new Date(s.clockInAt), 'dd MMM')}
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          <div className="font-mono text-foreground">{s.unitCallsign || '—'}</div>
+                          <div className="text-[10px] text-muted-foreground truncate max-w-[140px]">
+                            {s.station || ''}
+                          </div>
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {format(new Date(s.clockInAt), 'HH:mm')} →{' '}
+                          {s.clockOutAt ? format(new Date(s.clockOutAt), 'HH:mm') : 'Live'}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs font-semibold text-foreground">
+                          {s.durationSeconds !== null
+                            ? `${(s.durationSeconds / 3600).toFixed(2)}h`
+                            : 'Active'}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {s.status === 'in_progress' ? (
+                            <Badge variant="active" dot className="text-[10px]">
+                              LIVE
+                            </Badge>
+                          ) : s.forcedClockOutBy ? (
+                            <Badge variant="warning" className="text-[10px]">
+                              FORCED
+                            </Badge>
+                          ) : (
+                            <Badge variant="neutral" className="text-[10px]">
+                              DONE
+                            </Badge>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Right Column: Weekly Quota, Stats & Command Notices */}
+        <div className="space-y-6">
+          {/* Weekly Quota + Compact Stats */}
+          <Card>
+            <CardHeader className="py-3.5 px-5 border-b border-border/60">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-primary" />
+                  Weekly Quota & Stats
+                </CardTitle>
+                {summary?.isOnLoa ? (
+                  <Badge variant="info" className="text-[10px]">ON LOA</Badge>
+                ) : weeklyHours >= quotaHours ? (
+                  <Badge variant="success" className="text-[10px]">MET</Badge>
+                ) : (
+                  <Badge variant="warning" className="text-[10px]">IN PROGRESS</Badge>
+                )}
+              </div>
+            </CardHeader>
+            <CardContent className="p-5 space-y-4">
+              <div className="space-y-1.5">
+                <div className="flex items-baseline justify-between text-xs">
+                  <span className="font-mono font-bold text-lg text-foreground tabular-nums">
+                    {weeklyHours.toFixed(1)}h{' '}
+                    <span className="text-xs font-normal text-muted-foreground">/ {quotaHours}h</span>
+                  </span>
+                  <span className="font-mono text-xs text-muted-foreground">{quotaPct}%</span>
+                </div>
+                <div className="w-full h-2.5 rounded-full bg-secondary overflow-hidden border border-border/50">
+                  <div
+                    className={`h-full transition-all ${
+                      summary?.isOnLoa || weeklyHours >= quotaHours ? 'bg-emerald-400' : 'bg-primary'
+                    }`}
+                    style={{ width: `${quotaPct}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-border/60 text-xs">
+                <div className="p-2.5 rounded-lg bg-muted/35 border border-border/60">
+                  <div className="text-[10px] text-muted-foreground uppercase font-semibold">Today</div>
+                  <div className="font-mono font-bold text-sm text-foreground mt-0.5 tabular-nums">
+                    {formatHours(summary?.todayMinutes)}
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-muted/35 border border-border/60">
+                  <div className="text-[10px] text-muted-foreground uppercase font-semibold">Last Week</div>
+                  <div className="font-mono font-bold text-sm text-foreground mt-0.5 tabular-nums">
+                    {formatHours(summary?.previousWeekMinutes)}
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-muted/35 border border-border/60">
+                  <div className="text-[10px] text-muted-foreground uppercase font-semibold">Lifetime</div>
+                  <div className="font-mono font-bold text-sm text-foreground mt-0.5 tabular-nums">
+                    {formatHours(summary?.lifetimeCompletedMinutes)}
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-muted/35 border border-border/60">
+                  <div className="text-[10px] text-muted-foreground uppercase font-semibold">ePCR Calls</div>
+                  <div className="font-mono font-bold text-sm text-emerald-400 mt-0.5 tabular-nums">
+                    {summary?.epcrCountAllTime ?? 0}
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Command Notices & Shift Handover */}
+          <Card>
+            <CardHeader className="py-3.5 px-5 border-b border-border/60">
+              <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                <Megaphone className="w-4 h-4 text-primary" />
+                Department Bulletins
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-4 space-y-2.5">
+              {visibleNotices.length === 0 ? (
+                <div className="py-6 text-center text-xs text-muted-foreground">
+                  No active command notices or shift handovers.
+                </div>
+              ) : (
+                visibleNotices.map((ann) => (
+                  <div
+                    key={ann.id}
+                    className={`p-3 rounded-lg border text-xs space-y-1 ${
+                      ann.priority === 'urgent'
+                        ? 'bg-destructive/10 border-destructive/30'
+                        : ann.priority === 'important'
+                          ? 'bg-amber-500/10 border-amber-500/30'
+                          : 'bg-muted/30 border-border/70'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-foreground">{ann.title}</span>
+                      <Badge variant="outline" className="text-[9px] shrink-0">
+                        {ann.category.replace('_', ' ').toUpperCase()}
+                      </Badge>
+                    </div>
+                    <p className="text-muted-foreground leading-relaxed">{ann.content}</p>
+                  </div>
                 ))
               )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
 
-      {/* Clock In Confirmation Modal */}
-      <Modal
-        isOpen={clockInModalOpen}
-        onClose={() => setClockInModalOpen(false)}
-        title="Confirm Duty Clock-In"
-        description="Assign your unit, hospital station, and initial radio status."
-      >
-        <div className="space-y-4">
-          {actionError && (
-            <div className="p-3 bg-destructive/15 border border-destructive/30 rounded-md text-xs text-destructive flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{actionError}</span>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <div className="space-y-1">
-              <label className="block font-medium text-foreground">Unit / Callsign</label>
-              <select
-                value={unitCallsign}
-                onChange={(e) => setUnitCallsign(e.target.value)}
-                className="w-full px-2.5 py-2 bg-background border border-input rounded-md text-xs text-foreground"
-              >
-                <option value="">Unassigned</option>
-                {(config?.units || ['Rescue-1', 'Rescue-2', 'Medic-10', 'MedEvac-1']).map((u) => (
-                  <option key={u} value={u}>
-                    {u}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <label className="block font-medium text-foreground">Hospital / Station</label>
-              <select
-                value={station}
-                onChange={(e) => setStation(e.target.value)}
-                className="w-full px-2.5 py-2 bg-background border border-input rounded-md text-xs text-foreground"
-              >
-                <option value="">General Patrol</option>
-                {(config?.stations || ['Pillbox Hill Medical Center', 'Sandy Shores Medical Center']).map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <label className="block font-medium text-foreground">Partner (Optional)</label>
-              <Input
-                type="text"
-                value={partnerName}
-                onChange={(e) => setPartnerName(e.target.value)}
-                placeholder="e.g. Medic Davis"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="block font-medium text-foreground">Initial 10-Code</label>
-              <select
-                value={dutyStatusCode}
-                onChange={(e) => setDutyStatusCode(e.target.value as DutyStatusCode)}
-                className="w-full px-2.5 py-2 bg-background border border-input rounded-md text-xs text-foreground"
-              >
-                {TEN_CODE_OPTIONS.filter((c) => c.code !== '10-7').map((item) => (
-                  <option key={item.code} value={item.code}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="block text-xs font-medium text-foreground">Optional Shift Notes</label>
-            <Input
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g. Air rescue standby or cadet ride-along"
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2 border-t border-border">
-            <Button variant="outline" size="sm" onClick={() => setClockInModalOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="default"
-              size="sm"
-              isLoading={clockInMutation.isPending}
-              onClick={() =>
-                clockInMutation.mutate({
-                  notes: notes || undefined,
-                  unitCallsign: unitCallsign || undefined,
-                  station: station || undefined,
-                  partnerName: partnerName || undefined,
-                  dutyStatusCode,
-                })
-              }
-              icon={<CheckCircle2 className="w-4 h-4" />}
-            >
-              Confirm Clock In
-            </Button>
-          </div>
+              <div className="pt-2 border-t border-border/60 grid grid-cols-2 gap-2">
+                <Link to="/attendance-records">
+                  <Button variant="outline" size="sm" className="w-full text-xs" icon={<FileEdit className="w-3.5 h-3.5" />}>
+                    Missed Shift
+                  </Button>
+                </Link>
+                <Link to="/profile">
+                  <Button variant="outline" size="sm" className="w-full text-xs" icon={<Award className="w-3.5 h-3.5" />}>
+                    My Record
+                  </Button>
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
         </div>
-      </Modal>
+      </div>
 
       {/* Clock Out Confirmation Modal */}
       <Modal
         isOpen={clockOutModalOpen}
         onClose={() => setClockOutModalOpen(false)}
-        title="Confirm Duty Clock-Out"
-        description="Concluding active attendance session. Duration will be finalized on the server."
+        title="End Active Duty Shift"
+        description="Confirm wrap-up to finalize and log your net shift duration."
       >
         <div className="space-y-4">
-          {actionError && (
-            <div className="p-3 bg-destructive/15 border border-destructive/30 rounded-md text-xs text-destructive flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{actionError}</span>
-            </div>
-          )}
-
-          <div className="p-3 rounded-md bg-muted/50 border border-border text-xs text-foreground flex items-center justify-between">
-            <span className="text-muted-foreground">Net shift duration:</span>
-            <span className="font-mono font-semibold text-emerald-400">{elapsedTime}</span>
+          <div className="p-3.5 rounded-lg bg-muted/50 border border-border text-xs flex items-center justify-between">
+            <span className="text-muted-foreground">Net Shift Duration:</span>
+            <span className="font-mono text-base font-bold text-emerald-400 tabular-nums">{elapsedTime}</span>
           </div>
 
           <div className="space-y-1.5">
             <label className="block text-xs font-medium text-foreground">
-              Optional Shift Wrap-Up Notes
+              Optional Handover / Wrap-Up Notes
             </label>
             <Input
               type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g. Handover completed to Rescue-2"
+              value={clockOutNotes}
+              onChange={(e) => setClockOutNotes(e.target.value)}
+              placeholder="e.g. Rescue-1 parked at Pillbox, restocked"
             />
           </div>
 
@@ -720,7 +818,7 @@ export const MemberDashboardPage: React.FC = () => {
               variant="destructive"
               size="sm"
               isLoading={clockOutMutation.isPending}
-              onClick={() => clockOutMutation.mutate(notes)}
+              onClick={() => clockOutMutation.mutate(clockOutNotes)}
               icon={<StopCircle className="w-4 h-4" />}
             >
               Confirm Clock Out
@@ -729,12 +827,12 @@ export const MemberDashboardPage: React.FC = () => {
         </div>
       </Modal>
 
-      {/* Mid-Shift Unit / Station Update Modal */}
+      {/* Mid-Shift Unit Switch Modal */}
       <Modal
         isOpen={editUnitModalOpen}
         onClose={() => setEditUnitModalOpen(false)}
-        title="Update Active Unit Assignment"
-        description="Change your ambulance callsign, assigned hospital, or riding partner mid-shift."
+        title="Switch Active Unit / Hospital"
+        description="Update your unit assignment mid-shift without interrupting your timer."
       >
         <div className="space-y-4 text-xs">
           <div className="space-y-1">
@@ -770,13 +868,8 @@ export const MemberDashboardPage: React.FC = () => {
           </div>
 
           <div className="space-y-1">
-            <label className="block font-medium text-foreground">Partner (Optional)</label>
-            <Input
-              type="text"
-              value={partnerName}
-              onChange={(e) => setPartnerName(e.target.value)}
-              placeholder="e.g. Medic Davis"
-            />
+            <label className="block font-medium text-foreground">Partner</label>
+            <Input value={partnerName} onChange={(e) => setPartnerName(e.target.value)} placeholder="Partner name" />
           </div>
 
           <div className="flex justify-end gap-2 pt-2 border-t border-border">
@@ -795,10 +888,111 @@ export const MemberDashboardPage: React.FC = () => {
                 })
               }
             >
-              Save Assignment
+              Update Assignment
             </Button>
           </div>
         </div>
+      </Modal>
+
+      {/* Quick ePCR Call Log Modal right from Duty Station */}
+      <Modal
+        isOpen={quickEpcrOpen}
+        onClose={() => setQuickEpcrOpen(false)}
+        title="Quick Log Patient Care Report (ePCR)"
+        description="Log a medical call right from your Duty Station."
+        maxWidth="lg"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            quickEpcrMutation.mutate({
+              patientName,
+              location: incidentLocation,
+              incidentType,
+              injuries,
+              treatmentGiven,
+              outcome,
+              hospital: outcome === 'treated_on_scene' || outcome === 'refused_care' ? null : station || null,
+              partnerName: partnerName || activeSession?.partnerName || null,
+              billingAmount: Number(billingAmount || 0),
+            });
+          }}
+          className="space-y-3.5 text-xs"
+        >
+          {epcrError && (
+            <div className="p-3 bg-destructive/15 border border-destructive/30 rounded-md text-destructive flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{epcrError}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="font-medium block">Patient Name *</label>
+              <Input value={patientName} onChange={(e) => setPatientName(e.target.value)} placeholder="John Doe" required />
+            </div>
+            <div className="space-y-1">
+              <label className="font-medium block">Location *</label>
+              <Input value={incidentLocation} onChange={(e) => setIncidentLocation(e.target.value)} placeholder="Legion Square" required />
+            </div>
+            <div className="space-y-1">
+              <label className="font-medium block">Incident Type *</label>
+              <select
+                value={incidentType}
+                onChange={(e) => setIncidentType(e.target.value)}
+                className="w-full px-2.5 py-2 bg-background border border-input rounded-md"
+              >
+                <option value="MVA / Traffic Collision">MVA / Traffic Collision</option>
+                <option value="GSW / Shooting">GSW / Shooting</option>
+                <option value="Fall / Blunt Trauma">Fall / Blunt Trauma</option>
+                <option value="Cardiac / Respiratory">Cardiac / Respiratory</option>
+                <option value="Overdose / Poisoning">Overdose / Poisoning</option>
+                <option value="Other Medical">Other Medical</option>
+              </select>
+            </div>
+            <div className="space-y-1">
+              <label className="font-medium block">Outcome & Billing ($)</label>
+              <div className="flex gap-2">
+                <select
+                  value={outcome}
+                  onChange={(e) => setOutcome(e.target.value as EpcrOutcome)}
+                  className="flex-1 px-2 py-2 bg-background border border-input rounded-md"
+                >
+                  <option value="treated_on_scene">Treated</option>
+                  <option value="transported">Transported</option>
+                  <option value="icu_admitted">ICU</option>
+                  <option value="doa">DOA</option>
+                </select>
+                <Input
+                  type="number"
+                  min={0}
+                  value={billingAmount}
+                  onChange={(e) => setBillingAmount(e.target.value)}
+                  className="w-24 font-mono"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <label className="font-medium block">Injuries *</label>
+            <Input value={injuries} onChange={(e) => setInjuries(e.target.value)} placeholder="e.g. GSW left arm, shock" required />
+          </div>
+
+          <div className="space-y-1">
+            <label className="font-medium block">Treatments Administered *</label>
+            <Input value={treatmentGiven} onChange={(e) => setTreatmentGiven(e.target.value)} placeholder="e.g. Bandaged, IV fluids, transported" required />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-border">
+            <Button type="button" variant="outline" size="sm" onClick={() => setQuickEpcrOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="default" size="sm" isLoading={quickEpcrMutation.isPending} icon={<CheckCircle2 className="w-4 h-4" />}>
+              Submit ePCR
+            </Button>
+          </div>
+        </form>
       </Modal>
     </div>
   );
