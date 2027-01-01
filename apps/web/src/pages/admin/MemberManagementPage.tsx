@@ -10,14 +10,16 @@ import {
   UserCheck,
   Edit,
   AlertCircle,
-  CheckCircle,
+  Award,
+  Trash2,
 } from 'lucide-react';
 import { api } from '../../api/client';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { Modal } from '../../components/ui/modal';
 import { Input } from '../../components/ui/input';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card';
+import { toast } from '../../components/ui/toast';
+import { Card, CardContent } from '../../components/ui/card';
 import {
   Table,
   TableHeader,
@@ -26,8 +28,9 @@ import {
   TableRow,
   TableCell,
 } from '../../components/ui/table';
-import { User, Role } from '@ems/shared';
+import { User, Role, MemberDisciplineRecord, DisciplineType } from '@ems/shared';
 import { useAuth } from '../../contexts/AuthContext';
+import { format } from 'date-fns';
 
 export const MemberManagementPage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -40,13 +43,34 @@ export const MemberManagementPage: React.FC = () => {
   const [selectedMember, setSelectedMember] = useState<User | null>(null);
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [suspendModalOpen, setSuspendModalOpen] = useState(false);
+  const [disciplineModalOpen, setDisciplineModalOpen] = useState(false);
 
   // Form states
   const [displayName, setDisplayName] = useState('');
   const [emsId, setEmsId] = useState('');
+  const [emsRank, setEmsRank] = useState('');
+  const [callsignNumber, setCallsignNumber] = useState('');
+  const [selectedCertifications, setSelectedCertifications] = useState<string[]>([]);
+  const [weeklyQuotaOverride, setWeeklyQuotaOverride] = useState('');
   const [selectedRoleIds, setSelectedRoleIds] = useState<string[]>([]);
   const [suspendReason, setSuspendReason] = useState('');
+  const [disciplineType, setDisciplineType] = useState<DisciplineType>('commendation');
+  const [disciplineReason, setDisciplineReason] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const { data: config } = useQuery<{
+    ranks: string[];
+    certificationsList: string[];
+  }>({
+    queryKey: ['operations-config'],
+    queryFn: () => api.get('/operations/config'),
+  });
+
+  const { data: memberDiscipline, refetch: refetchDiscipline } = useQuery<MemberDisciplineRecord[]>({
+    queryKey: ['member-discipline', selectedMember?.uid],
+    queryFn: () => api.get(`/operations/discipline/${selectedMember?.uid}`),
+    enabled: !!selectedMember && disciplineModalOpen,
+  });
 
   // Fetch Members
   const { data: members, isLoading } = useQuery<User[]>({
@@ -103,13 +127,53 @@ export const MemberManagementPage: React.FC = () => {
     },
   });
 
+  const disciplineMutation = useMutation({
+    mutationFn: (payload: { type: DisciplineType; reason: string }) =>
+      api.post(`/operations/discipline/${selectedMember?.uid}`, payload),
+    onSuccess: () => {
+      setDisciplineReason('');
+      setActionError(null);
+      toast.success('Personnel Record Updated', 'Entry logged to member profile.');
+      refetchDiscipline();
+    },
+    onError: (err: any) => setActionError(err.message || 'Failed to save entry'),
+  });
+
+  const toggleDisciplineMutation = useMutation({
+    mutationFn: ({ id, isActive }: { id: string; isActive: boolean }) =>
+      api.patch(`/operations/discipline/${id}/toggle`, { isActive }),
+    onSuccess: () => refetchDiscipline(),
+  });
+
   const openEdit = (member: User) => {
     setSelectedMember(member);
     setDisplayName(member.displayName || '');
     setEmsId(member.emsId || '');
+    setEmsRank(member.emsRank || '');
+    setCallsignNumber(member.callsignNumber || '');
+    setSelectedCertifications(member.certifications || []);
+    setWeeklyQuotaOverride(
+      member.weeklyQuotaHoursOverride !== null && member.weeklyQuotaHoursOverride !== undefined
+        ? String(member.weeklyQuotaHoursOverride)
+        : ''
+    );
     setSelectedRoleIds(member.roleIds || []);
     setActionError(null);
     setEditModalOpen(true);
+  };
+
+  const openDiscipline = (member: User) => {
+    setSelectedMember(member);
+    setDisciplineType('commendation');
+    setDisciplineReason('');
+    setActionError(null);
+    setDisciplineModalOpen(true);
+  };
+
+  const toggleCert = (cert: string) => {
+    setSelectedCertifications((prev) =>
+      prev.includes(cert) ? prev.filter((c) => c !== cert) : [...prev, cert]
+    );
   };
 
   const openSuspend = (member: User) => {
@@ -245,7 +309,8 @@ export const MemberManagementPage: React.FC = () => {
                       </div>
                     </TableCell>
                     <TableCell className="font-mono text-xs font-semibold text-foreground">
-                      {m.emsId || '—'}
+                      <div>{m.emsId || '—'}</div>
+                      {m.emsRank && <div className="text-[10px] font-sans text-primary font-medium">{m.emsRank}</div>}
                     </TableCell>
                     <TableCell className="font-mono text-xs text-muted-foreground">{m.discordUserId}</TableCell>
                     <TableCell>
@@ -282,6 +347,16 @@ export const MemberManagementPage: React.FC = () => {
                           className="h-7 px-2 text-xs"
                         >
                           <Edit className="w-3.5 h-3.5 mr-1" /> Edit
+                        </Button>
+
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openDiscipline(m)}
+                          className="h-7 px-2 text-xs"
+                          title="Commendations & Strikes"
+                        >
+                          <Award className="w-3.5 h-3.5 mr-1" /> Record
                         </Button>
 
                         {m.accountStatus === 'approved' && m.uid !== currentUser?.uid && (
@@ -341,19 +416,79 @@ export const MemberManagementPage: React.FC = () => {
             />
           </div>
 
-          <div className="space-y-1">
-            <label className="block text-xs font-medium text-foreground">EMS Badge ID</label>
-            <Input
-              type="text"
-              value={emsId}
-              onChange={(e) => setEmsId(e.target.value)}
-              placeholder="e.g. EMS-101"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="space-y-1">
+              <label className="block font-medium text-foreground">EMS Badge ID</label>
+              <Input
+                type="text"
+                value={emsId}
+                onChange={(e) => setEmsId(e.target.value)}
+                placeholder="e.g. EMS-101"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="block font-medium text-foreground">RP Department Rank</label>
+              <select
+                value={emsRank}
+                onChange={(e) => setEmsRank(e.target.value)}
+                className="w-full px-2.5 py-2 bg-background border border-input rounded-md text-xs text-foreground"
+              >
+                <option value="">Unassigned</option>
+                {(config?.ranks || ['Cadet', 'EMT-Basic', 'Paramedic', 'Senior Paramedic', 'Lieutenant', 'Captain', 'Deputy Chief', 'Chief of EMS']).map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <label className="block font-medium text-foreground">Default Callsign / Unit</label>
+              <Input
+                type="text"
+                value={callsignNumber}
+                onChange={(e) => setCallsignNumber(e.target.value)}
+                placeholder="e.g. Rescue-4"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="block font-medium text-foreground">Weekly Quota Override (Hours)</label>
+              <Input
+                type="number"
+                min={0}
+                max={168}
+                value={weeklyQuotaOverride}
+                onChange={(e) => setWeeklyQuotaOverride(e.target.value)}
+                placeholder="Leave blank for rank default"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-foreground">Certifications & Divisions</label>
+            <div className="flex flex-wrap gap-1.5 p-2 border border-border rounded-md bg-muted/20">
+              {(config?.certificationsList || ['FTO', 'MedEvac Pilot', 'Surgical', 'Search & Rescue', 'Tactical EMS', 'Hazmat']).map((cert) => {
+                const active = selectedCertifications.includes(cert);
+                return (
+                  <button
+                    key={cert}
+                    type="button"
+                    onClick={() => toggleCert(cert)}
+                    className={`px-2 py-1 rounded text-[11px] border cursor-pointer ${
+                      active
+                        ? 'bg-primary text-primary-foreground border-primary font-semibold'
+                        : 'bg-background text-muted-foreground border-border'
+                    }`}
+                  >
+                    {cert}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="space-y-1.5">
             <label className="block text-xs font-medium text-foreground">Assigned Roles</label>
-            <div className="space-y-1.5 max-h-40 overflow-y-auto p-2 border border-border rounded-md bg-muted/20">
+            <div className="space-y-1.5 max-h-36 overflow-y-auto p-2 border border-border rounded-md bg-muted/20">
               {roles?.map((r) => (
                 <label key={r.id} className="flex items-center gap-2 text-xs text-foreground cursor-pointer">
                   <input
@@ -381,6 +516,10 @@ export const MemberManagementPage: React.FC = () => {
                   displayName,
                   emsId,
                   roleIds: selectedRoleIds,
+                  emsRank: emsRank || null,
+                  callsignNumber: callsignNumber || null,
+                  certifications: selectedCertifications,
+                  weeklyQuotaHoursOverride: weeklyQuotaOverride ? Number(weeklyQuotaOverride) : null,
                 })
               }
             >
@@ -430,6 +569,92 @@ export const MemberManagementPage: React.FC = () => {
               onClick={() => suspendMutation.mutate(suspendReason)}
             >
               Confirm Suspension
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Personnel Record: Commendations, Warnings & Strikes Modal */}
+      <Modal
+        isOpen={disciplineModalOpen}
+        onClose={() => setDisciplineModalOpen(false)}
+        title={`Personnel Record — ${selectedMember?.displayName || ''}`}
+        description="Issue commendations, warnings, or disciplinary strikes."
+        maxWidth="lg"
+      >
+        <div className="space-y-4 text-xs">
+          {actionError && (
+            <div className="p-3 bg-destructive/15 border border-destructive/30 rounded-md text-destructive flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{actionError}</span>
+            </div>
+          )}
+
+          <div className="p-3 rounded-md border border-border bg-muted/25 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <select
+                value={disciplineType}
+                onChange={(e) => setDisciplineType(e.target.value as DisciplineType)}
+                className="px-2.5 py-1.5 bg-background border border-input rounded-md text-xs"
+              >
+                <option value="commendation">Commendation</option>
+                <option value="warning">Warning</option>
+                <option value="strike">Disciplinary Strike</option>
+              </select>
+              <div className="sm:col-span-2 flex gap-2">
+                <Input
+                  value={disciplineReason}
+                  onChange={(e) => setDisciplineReason(e.target.value)}
+                  placeholder="Enter reason or citation..."
+                />
+                <Button
+                  size="sm"
+                  isLoading={disciplineMutation.isPending}
+                  disabled={!disciplineReason.trim()}
+                  onClick={() => disciplineMutation.mutate({ type: disciplineType, reason: disciplineReason })}
+                >
+                  Issue
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          <div className="max-h-60 overflow-y-auto space-y-2">
+            {!memberDiscipline || memberDiscipline.length === 0 ? (
+              <div className="py-6 text-center text-muted-foreground">No commendations or strikes on file.</div>
+            ) : (
+              memberDiscipline.map((rec) => (
+                <div key={rec.id} className="p-2.5 rounded-md border border-border bg-card flex items-center justify-between gap-2">
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <Badge
+                        variant={rec.type === 'commendation' ? 'success' : rec.type === 'warning' ? 'warning' : 'danger'}
+                        className="text-[10px] uppercase"
+                      >
+                        {rec.type}
+                      </Badge>
+                      <span className="font-mono text-[10px] text-muted-foreground">
+                        {format(new Date(rec.createdAt), 'yyyy-MM-dd')} • by {rec.issuedByName}
+                      </span>
+                    </div>
+                    <div className="text-foreground">{rec.reason}</div>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-[11px]"
+                    onClick={() => toggleDisciplineMutation.mutate({ id: rec.id, isActive: !rec.isActive })}
+                  >
+                    <Trash2 className="w-3 h-3 mr-1" /> {rec.isActive ? 'Clear' : 'Restore'}
+                  </Button>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="flex justify-end pt-2 border-t border-border">
+            <Button variant="outline" size="sm" onClick={() => setDisciplineModalOpen(false)}>
+              Close
             </Button>
           </div>
         </div>

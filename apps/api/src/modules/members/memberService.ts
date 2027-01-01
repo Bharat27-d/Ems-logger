@@ -53,7 +53,15 @@ export async function getMemberByUid(uid: string): Promise<User | null> {
 
 export async function updateMember(
   uid: string,
-  updates: { displayName?: string; emsId?: string; roleIds?: string[] },
+  updates: {
+    displayName?: string;
+    emsId?: string;
+    roleIds?: string[];
+    emsRank?: string | null;
+    callsignNumber?: string | null;
+    certifications?: string[];
+    weeklyQuotaHoursOverride?: number | null;
+  },
   actor: { uid: string; displayName: string; roleIds: string[] }
 ): Promise<User> {
   const member = await getMemberByUid(uid);
@@ -84,6 +92,12 @@ export async function updateMember(
     ...(updates.displayName ? { displayName: updates.displayName } : {}),
     ...(updates.emsId ? { emsId: updates.emsId } : {}),
     ...(updates.roleIds ? { roleIds: updates.roleIds } : {}),
+    ...(updates.emsRank !== undefined ? { emsRank: updates.emsRank } : {}),
+    ...(updates.callsignNumber !== undefined ? { callsignNumber: updates.callsignNumber } : {}),
+    ...(updates.certifications !== undefined ? { certifications: updates.certifications } : {}),
+    ...(updates.weeklyQuotaHoursOverride !== undefined
+      ? { weeklyQuotaHoursOverride: updates.weeklyQuotaHoursOverride }
+      : {}),
     updatedAt: now,
   };
 

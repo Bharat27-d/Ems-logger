@@ -6,6 +6,7 @@ import { AppError } from '../../utils/errors.js';
 import { logger } from '../../utils/logger.js';
 import { createAuditLog } from '../audit/auditService.js';
 import { allocateNextEmsId } from '../settings/settingsService.js';
+import { sendDiscordNotification } from '../notifications/discordWebhookService.js';
 
 export interface DiscordUserIdentity {
   id: string;
@@ -222,6 +223,15 @@ export async function findOrCreateUserFromDiscord(discordUser: DiscordUserIdenti
       targetType: 'account_request',
       targetId: discordUser.id,
       metadata: { discordUserId: discordUser.id, requestedDisplayName: displayName },
+    });
+
+    void sendDiscordNotification('request', {
+      title: '🪪 New Member Onboarding Request',
+      color: 0x3b82f6,
+      fields: [
+        { name: 'Applicant', value: displayName, inline: true },
+        { name: 'Discord Handle', value: discordUser.username, inline: true },
+      ],
     });
   } else {
     await createAuditLog({

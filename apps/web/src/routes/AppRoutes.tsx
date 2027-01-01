@@ -13,6 +13,10 @@ const RejectedPage = React.lazy(() => import('../pages/auth/RejectedPage').then(
 const UnauthorizedPage = React.lazy(() => import('../pages/auth/UnauthorizedPage').then(m => ({ default: m.UnauthorizedPage })));
 
 const MemberDashboardPage = React.lazy(() => import('../pages/member/MemberDashboardPage').then(m => ({ default: m.MemberDashboardPage })));
+const ActiveRosterPage = React.lazy(() => import('../pages/member/ActiveRosterPage').then(m => ({ default: m.ActiveRosterPage })));
+const EpcrPage = React.lazy(() => import('../pages/member/EpcrPage').then(m => ({ default: m.EpcrPage })));
+const LoaPage = React.lazy(() => import('../pages/member/LoaPage').then(m => ({ default: m.LoaPage })));
+const SopReferencePage = React.lazy(() => import('../pages/member/SopReferencePage').then(m => ({ default: m.SopReferencePage })));
 const AttendanceRecordsPage = React.lazy(() => import('../pages/member/AttendanceRecordsPage').then(m => ({ default: m.AttendanceRecordsPage })));
 const MemberProfilePage = React.lazy(() => import('../pages/member/MemberProfilePage').then(m => ({ default: m.MemberProfilePage })));
 const DepartmentDutyBoardPage = React.lazy(() => import('../pages/member/DepartmentDutyBoardPage').then(m => ({ default: m.DepartmentDutyBoardPage })));
@@ -21,6 +25,7 @@ const AdminDashboardPage = React.lazy(() => import('../pages/admin/AdminDashboar
 const AccountRequestsPage = React.lazy(() => import('../pages/admin/AccountRequestsPage').then(m => ({ default: m.AccountRequestsPage })));
 const MemberManagementPage = React.lazy(() => import('../pages/admin/MemberManagementPage').then(m => ({ default: m.MemberManagementPage })));
 const AttendanceCorrectionsPage = React.lazy(() => import('../pages/admin/AttendanceCorrectionsPage').then(m => ({ default: m.AttendanceCorrectionsPage })));
+const AnnouncementsPage = React.lazy(() => import('../pages/admin/AnnouncementsPage').then(m => ({ default: m.AnnouncementsPage })));
 const ReportsExportPage = React.lazy(() => import('../pages/admin/ReportsExportPage').then(m => ({ default: m.ReportsExportPage })));
 const RoleManagementPage = React.lazy(() => import('../pages/admin/RoleManagementPage').then(m => ({ default: m.RoleManagementPage })));
 const AuditLogsPage = React.lazy(() => import('../pages/admin/AuditLogsPage').then(m => ({ default: m.AuditLogsPage })));
@@ -95,6 +100,10 @@ export const AppRoutes: React.FC = () => {
         >
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard" element={<MemberDashboardPage />} />
+          <Route path="active-roster" element={<ActiveRosterPage />} />
+          <Route path="epcr" element={<EpcrPage />} />
+          <Route path="loa" element={<LoaPage />} />
+          <Route path="sop" element={<SopReferencePage />} />
           <Route path="attendance-records" element={<AttendanceRecordsPage />} />
           <Route path="profile" element={<MemberProfilePage />} />
 
@@ -144,6 +153,22 @@ export const AppRoutes: React.FC = () => {
             element={
               <AdminRoute>
                 <AttendanceCorrectionsPage />
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="admin/loa"
+            element={
+              <AdminRoute>
+                <LoaPage adminMode />
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="admin/announcements"
+            element={
+              <AdminRoute>
+                <AnnouncementsPage />
               </AdminRoute>
             }
           />

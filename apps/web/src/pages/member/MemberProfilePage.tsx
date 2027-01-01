@@ -26,14 +26,14 @@ import {
   TableCell,
 } from '../../components/ui/table';
 import { RenameUserModal } from '../../components/modals/RenameUserModal';
-import { MemberAttendanceStats, CorrectionRequest } from '@ems/shared';
+import { MemberAttendanceStats, CorrectionRequest, MemberDisciplineRecord } from '@ems/shared';
 import { format } from 'date-fns';
 
 export const MemberProfilePage: React.FC = () => {
   const { user } = useAuth();
   const [renameModalOpen, setRenameModalOpen] = useState(false);
 
-  const { data: summary } = useQuery<MemberAttendanceStats>({
+  const { data: summary } = useQuery<MemberAttendanceStats & { weeklyQuotaHours?: number; isOnLoa?: boolean }>({
     queryKey: ['my-attendance-summary'],
     queryFn: () => api.get('/attendance/me/summary'),
   });
@@ -41,6 +41,11 @@ export const MemberProfilePage: React.FC = () => {
   const { data: corrections } = useQuery<CorrectionRequest[]>({
     queryKey: ['my-corrections'],
     queryFn: () => api.get('/correction-requests'),
+  });
+
+  const { data: disciplineRecords } = useQuery<MemberDisciplineRecord[]>({
+    queryKey: ['my-discipline'],
+    queryFn: () => api.get('/operations/discipline/me'),
   });
 
   const formatHours = (mins: number | undefined) => {
@@ -118,13 +123,25 @@ export const MemberProfilePage: React.FC = () => {
                 <div>
                   EMS ID: <span className="text-foreground font-semibold">{user?.emsId || 'PENDING'}</span>
                 </div>
+                {user?.emsRank && (
+                  <>
+                    <div>•</div>
+                    <div>
+                      Rank: <span className="text-primary font-semibold">{user.emsRank}</span>
+                    </div>
+                  </>
+                )}
+                {user?.callsignNumber && (
+                  <>
+                    <div>•</div>
+                    <div>
+                      Callsign: <span className="text-foreground font-semibold">{user.callsignNumber}</span>
+                    </div>
+                  </>
+                )}
                 <div>•</div>
                 <div>
                   Discord: <span className="text-foreground font-medium">@{user?.discordUsername}</span>
-                </div>
-                <div>•</div>
-                <div className="truncate max-w-[200px]">
-                  UID: <span className="text-muted-foreground">{user?.uid}</span>
                 </div>
               </div>
 
@@ -136,6 +153,11 @@ export const MemberProfilePage: React.FC = () => {
                   >
                     {roleId.replace('role_', '').replace(/_/g, ' ').toUpperCase()}
                   </span>
+                ))}
+                {user?.certifications?.map((cert) => (
+                  <Badge key={cert} variant="info" className="text-[10px]">
+                    {cert}
+                  </Badge>
                 ))}
               </div>
             </div>
@@ -253,6 +275,71 @@ export const MemberProfilePage: React.FC = () => {
                     </TableCell>
                     <TableCell className="text-right text-xs text-muted-foreground">
                       {req.reviewedByName || 'Awaiting Review'}
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      {/* Commendations & Personnel Advisories */}
+      <Card>
+        <CardHeader className="py-3.5 px-5 border-b border-border/60 flex flex-row items-center justify-between space-y-0">
+          <div>
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <Award className="w-4 h-4 text-muted-foreground" />
+              Commendations & Personnel Record
+            </CardTitle>
+            <CardDescription className="text-xs text-muted-foreground mt-0.5">
+              Official department awards, advisories, and strikes on your file
+            </CardDescription>
+          </div>
+          <span className="text-xs font-mono text-muted-foreground">
+            {disciplineRecords?.length || 0} ENTRIES
+          </span>
+        </CardHeader>
+        <CardContent className="p-0">
+          <Table className="border-0 rounded-none">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Date</TableHead>
+                <TableHead>Type</TableHead>
+                <TableHead>Reason</TableHead>
+                <TableHead>Issued By</TableHead>
+                <TableHead className="text-right">Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {!disciplineRecords || disciplineRecords.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={5} className="py-6 text-center text-xs text-muted-foreground">
+                    Clean personnel record — no strikes or commendations recorded yet.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                disciplineRecords.map((rec) => (
+                  <TableRow key={rec.id}>
+                    <TableCell className="font-mono text-xs text-muted-foreground">
+                      {format(new Date(rec.createdAt), 'yyyy-MM-dd')}
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant={
+                          rec.type === 'commendation' ? 'success' : rec.type === 'warning' ? 'warning' : 'danger'
+                        }
+                        className="text-[10px] uppercase"
+                      >
+                        {rec.type}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-xs text-foreground">{rec.reason}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{rec.issuedByName}</TableCell>
+                    <TableCell className="text-right">
+                      <Badge variant={rec.isActive ? 'outline' : 'neutral'} className="text-[10px]">
+                        {rec.isActive ? 'ACTIVE' : 'CLEARED'}
+                      </Badge>
                     </TableCell>
                   </TableRow>
                 ))

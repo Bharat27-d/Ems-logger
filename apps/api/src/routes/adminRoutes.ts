@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { getAuditLogs } from '../modules/audit/auditService.js';
 import { getSystemSettings, updateSystemSettings } from '../modules/settings/settingsService.js';
+import { sendTestDiscordWebhook } from '../modules/notifications/discordWebhookService.js';
 import { requireAuth, requireApproved } from '../middleware/auth.js';
 import { requirePermission } from '../middleware/authorization.js';
 import { SystemSettingsUpdateSchema } from '@ems/shared';
@@ -48,6 +49,18 @@ router.patch('/settings', requirePermission('settings.edit'), async (req: Reques
     success: true,
     message: 'System settings updated successfully',
     data: updated,
+  });
+});
+
+/**
+ * Test Discord Webhook configuration
+ */
+router.post('/settings/test-webhook', requirePermission('settings.edit'), async (req: Request, res: Response) => {
+  const customUrl = typeof req.body?.discordWebhookUrl === 'string' ? req.body.discordWebhookUrl : undefined;
+  await sendTestDiscordWebhook(customUrl);
+  res.json({
+    success: true,
+    message: 'Test webhook delivered to Discord successfully',
   });
 });
 

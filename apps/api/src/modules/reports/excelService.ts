@@ -100,6 +100,9 @@ export async function generateAttendanceExcelWorkbook(
     { header: 'Status', key: 'status', width: 14 },
     { header: 'Corrected?', key: 'isCorrected', width: 12 },
     { header: 'Correction Reason', key: 'correctionReason', width: 28 },
+    { header: 'Unit / Callsign', key: 'unitCallsign', width: 16 },
+    { header: 'Station', key: 'station', width: 24 },
+    { header: 'Forced Clock-Out?', key: 'forcedClockOut', width: 18 },
   ];
 
   wsDetails.columns = detailColumns;
@@ -125,6 +128,9 @@ export async function generateAttendanceExcelWorkbook(
       status: s.status === 'in_progress' ? 'In Progress' : 'Completed',
       isCorrected: s.correctedAt ? 'Yes' : 'No',
       correctionReason: sanitizeExcelCell(s.correctionReason || ''),
+      unitCallsign: sanitizeExcelCell(s.unitCallsign || ''),
+      station: sanitizeExcelCell(s.station || ''),
+      forcedClockOut: s.forcedClockOutBy ? `Yes (${s.forcedClockOutReason || 'Supervisor'})` : 'No',
     });
 
     row.alignment = { vertical: 'middle', horizontal: 'left' };
@@ -285,25 +291,36 @@ export async function generateAttendanceExcelWorkbook(
     { header: 'Last 14 Days Hours', key: 'last14DaysHours', width: 20 },
     { header: 'Completed Sessions', key: 'completedSessions', width: 18 },
     { header: 'Open Sessions', key: 'openSessions', width: 16 },
+    { header: 'RP Rank', key: 'emsRank', width: 18 },
+    { header: 'Weekly Quota (Hours)', key: 'weeklyQuotaHours', width: 20 },
+    { header: 'Current Week Quota Status', key: 'quotaStatus', width: 24 },
   ];
   applyHeaderStyle(wsMember.getRow(1));
 
   for (const m of members) {
     const stats = calculateMemberAttendanceStats(m, sessions, [], timezone);
+    const rankQuota = m.emsRank && settings.rankWeeklyQuotas ? settings.rankWeeklyQuotas[m.emsRank] : undefined;
+    const quotaHours = m.weeklyQuotaHoursOverride ?? rankQuota ?? settings.defaultWeeklyQuotaHours ?? 6;
+    const currentWeekHours = Number((stats.currentWeekMinutes / 60).toFixed(2));
+    const quotaStatus = currentWeekHours >= quotaHours ? 'Met' : 'Below Quota';
+
     wsMember.addRow({
       memberName: sanitizeExcelCell(m.displayName || m.discordDisplayName),
       emsId: sanitizeExcelCell(m.emsId || 'N/A'),
       role: sanitizeExcelCell(m.roleIds?.[0] || 'Member'),
       lifetimeHours: Number((stats.lifetimeCompletedMinutes / 60).toFixed(2)),
-      currentWeekHours: Number((stats.currentWeekMinutes / 60).toFixed(2)),
+      currentWeekHours,
       previousWeekHours: Number((stats.previousWeekMinutes / 60).toFixed(2)),
       last7DaysHours: Number((stats.last7DaysMinutes / 60).toFixed(2)),
       last14DaysHours: Number((stats.last14DaysMinutes / 60).toFixed(2)),
       completedSessions: stats.completedSessionsCount,
       openSessions: stats.openSessionsCount,
+      emsRank: sanitizeExcelCell(m.emsRank || 'Unassigned'),
+      weeklyQuotaHours: quotaHours,
+      quotaStatus,
     });
   }
-  wsMember.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: 10 } };
+  wsMember.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: 13 } };
 
   // --------------------------------------------------------------------------
   // WORKSHEET 5: Export Information

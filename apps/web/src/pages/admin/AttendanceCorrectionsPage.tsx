@@ -146,11 +146,21 @@ export const AttendanceCorrectionsPage: React.FC = () => {
                       {req.requestedByName}
                     </TableCell>
                     <TableCell className="font-mono text-xs text-muted-foreground">
-                      {req.sessionId.substring(0, 8)}...
+                      {req.requestType === 'missed_shift' || req.sessionId === 'missed_shift' ? (
+                        <Badge variant="info" className="text-[10px]">MISSED SHIFT</Badge>
+                      ) : (
+                        req.sessionId.substring(0, 8) + '...'
+                      )}
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground font-mono">
-                      <div>In: {format(new Date(req.originalClockInAt), 'MM/dd HH:mm')}</div>
-                      <div>Out: {req.originalClockOutAt ? format(new Date(req.originalClockOutAt), 'MM/dd HH:mm') : '—'}</div>
+                      {req.requestType === 'missed_shift' || req.sessionId === 'missed_shift' ? (
+                        <span className="italic">New Session</span>
+                      ) : (
+                        <>
+                          <div>In: {format(new Date(req.originalClockInAt), 'MM/dd HH:mm')}</div>
+                          <div>Out: {req.originalClockOutAt ? format(new Date(req.originalClockOutAt), 'MM/dd HH:mm') : '—'}</div>
+                        </>
+                      )}
                     </TableCell>
                     <TableCell className="text-xs font-mono text-emerald-400 font-medium">
                       <div>In: {format(new Date(req.requestedClockInAt), 'MM/dd HH:mm')}</div>

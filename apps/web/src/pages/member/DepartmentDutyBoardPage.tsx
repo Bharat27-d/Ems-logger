@@ -1,29 +1,29 @@
 import React, { useState, useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Users,
   Clock,
   Calendar,
   Activity,
   Search,
-  Filter,
-  CheckCircle2,
   Radio,
   Timer,
   ChevronRight,
-  TrendingUp,
   RefreshCw,
   Eye,
-  CalendarDays,
-  Shield,
+  AlertTriangle,
+  StopCircle,
+  AlertCircle,
 } from 'lucide-react';
 import { api } from '../../api/client';
+import { useAuth } from '../../contexts/AuthContext';
 import { StatCard } from '../../components/ui/stat-card';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Modal } from '../../components/ui/modal';
 import { Input } from '../../components/ui/input';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card';
+import { toast } from '../../components/ui/toast';
+import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import {
   Table,
   TableHeader,
@@ -32,7 +32,7 @@ import {
   TableRow,
   TableCell,
 } from '../../components/ui/table';
-import { AttendanceSession } from '@ems/shared';
+import { AttendanceSession, DutyStatusCode } from '@ems/shared';
 import { format } from 'date-fns';
 
 export interface DutyBoardMember {
@@ -44,11 +44,23 @@ export interface DutyBoardMember {
   discordAvatarUrl: string | null;
   roleIds: string[];
   roleNames: string[];
+  emsRank: string | null;
+  certifications: string[];
   isOnDuty: boolean;
+  isOverdue: boolean;
+  isOnLoa: boolean;
+  weeklyQuotaHours: number;
+  quotaStatus: 'met' | 'behind' | 'on_loa';
+  callsHandledThisWeek: number;
   activeSession: {
     id: string;
     clockInAt: string;
     elapsedSeconds: number;
+    unitCallsign: string | null;
+    station: string | null;
+    partnerName: string | null;
+    dutyStatusCode: DutyStatusCode;
+    isOnBreak: boolean;
   } | null;
   dutyMinutesToday: number;
   dutyMinutesThisWeek: number;
@@ -63,6 +75,8 @@ export interface DepartmentDutyBoardData {
     totalDepartmentMinutesToday: number;
     totalDepartmentMinutesThisWeek: number;
     totalApprovedMembersCount: number;
+    overdueSessionsCount: number;
+    onLoaCount: number;
     reportingTimezone: string;
     generatedAt: string;
   };
@@ -70,14 +84,21 @@ export interface DepartmentDutyBoardData {
 }
 
 export const DepartmentDutyBoardPage: React.FC = () => {
+  const { hasPermission, isAdmin, isSupervisor } = useAuth();
+  const queryClient = useQueryClient();
+  const canForceClockOut = hasPermission('attendance.force_clock_out') || isAdmin || isSupervisor;
+
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'on_duty' | 'off_duty'>('all');
   const [selectedRole, setSelectedRole] = useState<string>('all');
   const [selectedMember, setSelectedMember] = useState<DutyBoardMember | null>(null);
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
+  const [forceModalOpen, setForceModalOpen] = useState(false);
+  const [forceReason, setForceReason] = useState('');
+  const [forceClockOutAt, setForceClockOutAt] = useState('');
+  const [forceError, setForceError] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState<number>(Date.now());
 
-  // Real-time ticking interval for live elapsed calculation
   useEffect(() => {
     const timer = setInterval(() => {
       setCurrentTime(Date.now());
@@ -85,14 +106,12 @@ export const DepartmentDutyBoardPage: React.FC = () => {
     return () => clearInterval(timer);
   }, []);
 
-  // Fetch department duty board data with 15s auto-polling
   const { data, isLoading, isRefetching, refetch } = useQuery<DepartmentDutyBoardData>({
     queryKey: ['department-duty-board'],
     queryFn: () => api.get<DepartmentDutyBoardData>('/attendance/duty-board'),
     refetchInterval: 15000,
   });
 
-  // Query selected member's detailed shift history for modal drill-down
   const { data: memberHistoryData, isLoading: loadingMemberHistory } = useQuery<{
     records: AttendanceSession[];
     total: number;
@@ -102,15 +121,29 @@ export const DepartmentDutyBoardPage: React.FC = () => {
     enabled: !!selectedMember && historyModalOpen,
   });
 
+  const forceClockOutMutation = useMutation({
+    mutationFn: (payload: { uid: string; reason: string; clockOutAt?: string }) =>
+      api.post(`/attendance/${payload.uid}/force-clock-out`, {
+        reason: payload.reason,
+        ...(payload.clockOutAt ? { clockOutAt: new Date(payload.clockOutAt).toISOString() } : {}),
+      }),
+    onSuccess: () => {
+      setForceModalOpen(false);
+      setForceReason('');
+      setForceClockOutAt('');
+      setForceError(null);
+      toast.success('Session Force Closed', `${selectedMember?.displayName} has been clocked out.`);
+      queryClient.invalidateQueries({ queryKey: ['department-duty-board'] });
+      queryClient.invalidateQueries({ queryKey: ['active-duty-roster'] });
+    },
+    onError: (err: any) => setForceError(err.message || 'Failed to force clock out'),
+  });
+
   const summary = data?.summary;
   const members = data?.members || [];
 
-  // Extract unique roles for dropdown filtering
-  const allRoles = Array.from(
-    new Set(members.flatMap((m) => m.roleNames).filter(Boolean))
-  ).sort();
+  const allRoles = Array.from(new Set(members.flatMap((m) => m.roleNames).filter(Boolean))).sort();
 
-  // Helper formatting minutes to readable hours
   const formatHoursAndMinutes = (totalMinutes: number) => {
     const hours = Math.floor(totalMinutes / 60);
     const mins = totalMinutes % 60;
@@ -126,13 +159,13 @@ export const DepartmentDutyBoardPage: React.FC = () => {
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
-  // Filter members
   const filteredMembers = members.filter((member) => {
     const term = searchTerm.toLowerCase();
     const matchesSearch =
       !searchTerm ||
       member.displayName.toLowerCase().includes(term) ||
       (member.emsId && member.emsId.toLowerCase().includes(term)) ||
+      (member.emsRank && member.emsRank.toLowerCase().includes(term)) ||
       member.discordUsername.toLowerCase().includes(term) ||
       member.roleNames.some((r) => r.toLowerCase().includes(term));
 
@@ -153,12 +186,19 @@ export const DepartmentDutyBoardPage: React.FC = () => {
     setHistoryModalOpen(true);
   };
 
+  const handleOpenForceOut = (member: DutyBoardMember) => {
+    setSelectedMember(member);
+    setForceReason('Supervisor closed forgotten/overdue duty session');
+    setForceClockOutAt('');
+    setForceError(null);
+    setForceModalOpen(true);
+  };
+
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border">
         <div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 flex-wrap">
             <h1 className="text-xl font-semibold tracking-tight text-foreground flex items-center gap-2">
               <Activity className="w-5 h-5 text-primary" />
               Department Duty Board
@@ -166,34 +206,33 @@ export const DepartmentDutyBoardPage: React.FC = () => {
             <Badge variant="active" dot>
               LIVE MONITOR
             </Badge>
-            <span className="text-[10px] text-amber-400 font-mono font-semibold bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.2 rounded">
-              STAFF COMMAND
-            </span>
+            {summary && summary.overdueSessionsCount > 0 && (
+              <Badge variant="danger" className="gap-1 text-[10px]">
+                <AlertTriangle className="w-3 h-3" /> {summary.overdueSessionsCount} OVERDUE
+              </Badge>
+            )}
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Real-time on-duty status, active shift timers, and department-wide duty hours roster
+            Real-time units, weekly quota compliance, LOA status, ePCR activity, and supervisor force clock-out
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => refetch()}
-            isLoading={isRefetching}
-            icon={<RefreshCw className={`w-3.5 h-3.5 ${isRefetching ? 'animate-spin' : ''}`} />}
-          >
-            Refresh Roster
-          </Button>
-        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => refetch()}
+          isLoading={isRefetching}
+          icon={<RefreshCw className={`w-3.5 h-3.5 ${isRefetching ? 'animate-spin' : ''}`} />}
+        >
+          Refresh Roster
+        </Button>
       </div>
 
-      {/* KPI Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <StatCard
           title="Currently On Duty"
           value={summary?.currentlyOnDutyCount ?? 0}
-          subtitle="Officers actively clocked in"
+          subtitle={`${summary?.overdueSessionsCount ?? 0} overdue shift(s)`}
           icon={<Radio className="w-3.5 h-3.5" />}
           variant={summary && summary.currentlyOnDutyCount > 0 ? 'success' : 'default'}
         />
@@ -206,21 +245,21 @@ export const DepartmentDutyBoardPage: React.FC = () => {
         />
 
         <StatCard
-          title="Department Hours (This Week)"
+          title="Department Hours (Week)"
           value={formatHoursAndMinutes(summary?.totalDepartmentMinutesThisWeek ?? 0)}
           subtitle="Monday to Sunday cumulative"
           icon={<Calendar className="w-3.5 h-3.5" />}
         />
 
         <StatCard
-          title="Active Personnel Roster"
+          title="Roster & LOA"
           value={summary?.totalApprovedMembersCount ?? 0}
-          subtitle="Approved department members"
+          subtitle={`${summary?.onLoaCount ?? 0} currently on approved LOA`}
           icon={<Users className="w-3.5 h-3.5" />}
         />
       </div>
 
-      {/* Spotlight: Active Personnel Currently On Duty */}
+      {/* Active Duty Units */}
       <Card>
         <CardHeader className="py-3.5 px-5 border-b border-border/60 flex flex-row items-center justify-between space-y-0">
           <div className="flex items-center gap-2">
@@ -229,9 +268,7 @@ export const DepartmentDutyBoardPage: React.FC = () => {
               Active Duty Units ({onDutyMembers.length})
             </CardTitle>
           </div>
-          <span className="text-[11px] font-mono text-muted-foreground">
-            POLLING: 15s
-          </span>
+          <span className="text-[11px] font-mono text-muted-foreground">POLLING: 15s</span>
         </CardHeader>
 
         <CardContent className="p-4 sm:p-5">
@@ -239,7 +276,6 @@ export const DepartmentDutyBoardPage: React.FC = () => {
             <div className="text-center py-8 border border-dashed border-border/80 rounded-md bg-muted/20">
               <Radio className="w-6 h-6 text-muted-foreground mx-auto mb-2 opacity-50" />
               <p className="text-xs font-medium text-foreground">No personnel currently clocked in</p>
-              <p className="text-[11px] text-muted-foreground mt-0.5">Officers will appear here live when they clock in for duty.</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
@@ -250,67 +286,80 @@ export const DepartmentDutyBoardPage: React.FC = () => {
                 return (
                   <div
                     key={member.uid}
-                    className="rounded-lg border border-border/80 bg-muted/30 hover:border-border p-3.5 transition-colors flex flex-col justify-between"
+                    className={`rounded-lg border p-3.5 flex flex-col justify-between gap-2.5 ${
+                      member.isOverdue
+                        ? 'border-destructive/50 bg-destructive/5'
+                        : 'border-border/80 bg-muted/30'
+                    }`}
                   >
                     <div>
-                      <div className="flex items-start justify-between gap-3 mb-2.5">
-                        <div className="flex items-center gap-2.5">
+                      <div className="flex items-start justify-between gap-3 mb-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
                           {member.discordAvatarUrl ? (
                             <img
                               src={member.discordAvatarUrl}
                               alt={member.displayName}
-                              className="w-9 h-9 rounded-full border border-border object-cover"
+                              className="w-9 h-9 rounded-full border border-border object-cover shrink-0"
                             />
                           ) : (
-                            <div className="w-9 h-9 rounded-full bg-secondary border border-border flex items-center justify-center font-semibold text-xs text-foreground">
+                            <div className="w-9 h-9 rounded-full bg-secondary border border-border flex items-center justify-center font-semibold text-xs shrink-0">
                               {member.displayName.substring(0, 2).toUpperCase()}
                             </div>
                           )}
-                          <div>
-                            <div className="text-xs font-semibold text-foreground leading-tight">
-                              {member.displayName}
-                            </div>
-                            <div className="text-[11px] font-mono text-muted-foreground">
-                              {member.emsId || 'NO ID'}
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-foreground truncate">{member.displayName}</div>
+                            <div className="text-[11px] font-mono text-muted-foreground truncate">
+                              {member.emsId || 'NO ID'} {member.emsRank ? `• ${member.emsRank}` : ''}
                             </div>
                           </div>
                         </div>
 
-                        <Badge variant="active" dot className="text-[10px] px-2 py-0.5">
-                          ON DUTY
+                        <Badge variant={member.isOverdue ? 'danger' : member.activeSession?.isOnBreak ? 'warning' : 'active'} dot className="text-[10px]">
+                          {member.isOverdue ? 'OVERDUE' : member.activeSession?.dutyStatusCode || '10-8'}
                         </Badge>
                       </div>
 
-                      <div className="flex flex-wrap gap-1 mb-3">
-                        {member.roleNames.map((role) => (
-                          <span
-                            key={role}
-                            className="text-[10px] bg-secondary text-secondary-foreground px-1.5 py-0.2 rounded border border-border/60"
-                          >
-                            {role}
-                          </span>
-                        ))}
+                      <div className="text-[11px] text-muted-foreground space-y-0.5 mb-2">
+                        <div>
+                          Unit: <span className="font-mono text-foreground">{member.activeSession?.unitCallsign || 'Unassigned'}</span>
+                          {member.activeSession?.station ? ` • ${member.activeSession.station}` : ''}
+                        </div>
+                        {member.activeSession?.partnerName && (
+                          <div>Partner: <span className="text-foreground">{member.activeSession.partnerName}</span></div>
+                        )}
                       </div>
                     </div>
 
-                    {/* Active Timer Box */}
-                    <div className="bg-card border border-border/60 rounded-md p-2 flex items-center justify-between">
+                    <div className="bg-card border border-border/60 rounded-md p-2 flex items-center justify-between gap-2">
                       <div>
-                        <div className="text-[10px] uppercase font-semibold text-muted-foreground">Current Shift</div>
-                        <div className="font-mono text-sm font-semibold text-emerald-400 flex items-center gap-1.5">
-                          <Timer className="w-3.5 h-3.5 text-emerald-400" />
+                        <div className="text-[10px] uppercase font-semibold text-muted-foreground">Elapsed</div>
+                        <div className={`font-mono text-sm font-semibold flex items-center gap-1.5 ${member.isOverdue ? 'text-destructive' : 'text-emerald-400'}`}>
+                          <Timer className="w-3.5 h-3.5" />
                           {formatElapsedSeconds(liveElapsedSec)}
                         </div>
                       </div>
 
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleOpenHistory(member)}
-                        className="text-xs h-7 px-2"
-                      >
-                        History <ChevronRight className="w-3 h-3 ml-0.5" />
-                      </Button>
+                      <div className="flex items-center gap-1">
+                        {canForceClockOut && (
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => handleOpenForceOut(member)}
+                            className="text-[11px] h-7 px-2"
+                            title="Supervisor Force Clock-Out"
+                          >
+                            <StopCircle className="w-3 h-3 mr-1" /> Force Out
+                          </Button>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleOpenHistory(member)}
+                          className="text-xs h-7 px-2"
+                        >
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -322,12 +371,11 @@ export const DepartmentDutyBoardPage: React.FC = () => {
 
       {/* Department Roster Table */}
       <Card>
-        {/* Table Filters Header */}
         <CardHeader className="py-3.5 px-5 border-b border-border/60 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between space-y-0">
           <div className="relative flex-1 max-w-sm">
             <Input
               type="text"
-              placeholder="Search by Officer Name, Callsign, or EMS ID..."
+              placeholder="Search Officer, Rank, or EMS ID..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               icon={<Search className="w-3.5 h-3.5" />}
@@ -335,40 +383,38 @@ export const DepartmentDutyBoardPage: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Status Filter Buttons */}
             <div className="inline-flex rounded-md border border-border p-0.5 bg-muted/40 text-xs">
               <button
                 onClick={() => setStatusFilter('all')}
-                className={`px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
-                  statusFilter === 'all' ? 'bg-card text-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground'
+                className={`px-2.5 py-1 rounded text-xs font-medium cursor-pointer ${
+                  statusFilter === 'all' ? 'bg-card text-foreground font-semibold' : 'text-muted-foreground'
                 }`}
               >
-                All Status
+                All
               </button>
               <button
                 onClick={() => setStatusFilter('on_duty')}
-                className={`px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
-                  statusFilter === 'on_duty' ? 'bg-card text-emerald-400 font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground'
+                className={`px-2.5 py-1 rounded text-xs font-medium cursor-pointer ${
+                  statusFilter === 'on_duty' ? 'bg-card text-emerald-400 font-semibold' : 'text-muted-foreground'
                 }`}
               >
                 On Duty ({onDutyMembers.length})
               </button>
               <button
                 onClick={() => setStatusFilter('off_duty')}
-                className={`px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
-                  statusFilter === 'off_duty' ? 'bg-card text-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground'
+                className={`px-2.5 py-1 rounded text-xs font-medium cursor-pointer ${
+                  statusFilter === 'off_duty' ? 'bg-card text-foreground font-semibold' : 'text-muted-foreground'
                 }`}
               >
                 Off Duty ({members.length - onDutyMembers.length})
               </button>
             </div>
 
-            {/* Role Filter Select */}
             {allRoles.length > 0 && (
               <select
                 value={selectedRole}
                 onChange={(e) => setSelectedRole(e.target.value)}
-                className="bg-card border border-border rounded-md px-2.5 py-1 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                className="bg-card border border-border rounded-md px-2.5 py-1 text-xs text-foreground"
               >
                 <option value="all">All Roles ({allRoles.length})</option>
                 {allRoles.map((role) => (
@@ -385,12 +431,12 @@ export const DepartmentDutyBoardPage: React.FC = () => {
           <Table className="border-0 rounded-none">
             <TableHeader>
               <TableRow>
-                <TableHead className="w-48">Officer / Member</TableHead>
+                <TableHead>Officer / Rank</TableHead>
                 <TableHead>EMS ID</TableHead>
-                <TableHead>Roles</TableHead>
-                <TableHead>Status</TableHead>
+                <TableHead>Duty Status</TableHead>
                 <TableHead>Today</TableHead>
-                <TableHead>This Week</TableHead>
+                <TableHead>This Week / Quota</TableHead>
+                <TableHead>ePCRs (Wk)</TableHead>
                 <TableHead>Lifetime</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
@@ -409,133 +455,132 @@ export const DepartmentDutyBoardPage: React.FC = () => {
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredMembers.map((member) => (
-                  <TableRow key={member.uid}>
-                    {/* Officer Name & Avatar */}
-                    <TableCell>
-                      <div className="flex items-center gap-2.5">
-                        {member.discordAvatarUrl ? (
-                          <img
-                            src={member.discordAvatarUrl}
-                            alt={member.displayName}
-                            className="w-7 h-7 rounded-full border border-border object-cover shrink-0"
-                          />
+                filteredMembers.map((member) => {
+                  const quotaMins = Math.max(1, member.weeklyQuotaHours * 60);
+                  const pct = Math.min(100, Math.round((member.dutyMinutesThisWeek / quotaMins) * 100));
+                  return (
+                    <TableRow key={member.uid}>
+                      <TableCell>
+                        <div className="flex items-center gap-2.5">
+                          {member.discordAvatarUrl ? (
+                            <img
+                              src={member.discordAvatarUrl}
+                              alt={member.displayName}
+                              className="w-7 h-7 rounded-full border border-border object-cover shrink-0"
+                            />
+                          ) : (
+                            <div className="w-7 h-7 rounded-full bg-secondary border border-border flex items-center justify-center font-semibold text-[10px] shrink-0">
+                              {member.displayName.substring(0, 2).toUpperCase()}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-foreground truncate">{member.displayName}</div>
+                            <div className="text-[10px] text-muted-foreground truncate">
+                              {member.emsRank || member.roleNames[0] || 'Member'}
+                            </div>
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell className="font-mono text-xs font-medium text-foreground">
+                        {member.emsId || '—'}
+                      </TableCell>
+                      <TableCell>
+                        {member.isOnDuty ? (
+                          <div className="flex items-center gap-1">
+                            <Badge variant={member.isOverdue ? 'danger' : 'active'} dot className="text-[10px]">
+                              {member.isOverdue ? 'OVERDUE' : member.activeSession?.dutyStatusCode || 'ON DUTY'}
+                            </Badge>
+                          </div>
+                        ) : member.isOnLoa ? (
+                          <Badge variant="info" className="text-[10px]">ON LOA</Badge>
                         ) : (
-                          <div className="w-7 h-7 rounded-full bg-secondary border border-border flex items-center justify-center font-semibold text-[10px] text-foreground shrink-0">
-                            {member.displayName.substring(0, 2).toUpperCase()}
-                          </div>
+                          <Badge variant="neutral" className="text-[10px]">OFF DUTY</Badge>
                         )}
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold text-foreground truncate">
-                            {member.displayName}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs text-foreground">
+                        {formatHoursAndMinutes(member.dutyMinutesToday)}
+                      </TableCell>
+                      <TableCell>
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1.5 font-mono text-xs">
+                            <span className="text-foreground font-medium">
+                              {formatHoursAndMinutes(member.dutyMinutesThisWeek)}
+                            </span>
+                            <span className="text-[10px] text-muted-foreground">/ {member.weeklyQuotaHours}h</span>
+                            <Badge
+                              variant={
+                                member.quotaStatus === 'met'
+                                  ? 'success'
+                                  : member.quotaStatus === 'on_loa'
+                                    ? 'info'
+                                    : 'warning'
+                              }
+                              className="text-[9px] px-1 py-0"
+                            >
+                              {member.quotaStatus === 'met' ? 'MET' : member.quotaStatus === 'on_loa' ? 'LOA' : 'BEHIND'}
+                            </Badge>
                           </div>
-                          <div className="text-[10px] text-muted-foreground truncate">
-                            @{member.discordUsername}
+                          <div className="w-24 bg-secondary rounded-full h-1 overflow-hidden">
+                            <div
+                              className={`h-full ${
+                                member.quotaStatus === 'met' || member.quotaStatus === 'on_loa'
+                                  ? 'bg-emerald-400'
+                                  : 'bg-amber-400'
+                              }`}
+                              style={{ width: `${pct}%` }}
+                            />
                           </div>
                         </div>
-                      </div>
-                    </TableCell>
-
-                    {/* EMS ID */}
-                    <TableCell className="font-mono text-xs font-medium text-foreground">
-                      {member.emsId || <span className="text-muted-foreground italic">None</span>}
-                    </TableCell>
-
-                    {/* Roles */}
-                    <TableCell>
-                      <div className="flex flex-wrap gap-1 max-w-[180px]">
-                        {member.roleNames.map((role) => (
-                          <span
-                            key={role}
-                            className="text-[10px] bg-secondary text-secondary-foreground px-1.5 py-0.2 rounded border border-border/50"
+                      </TableCell>
+                      <TableCell className="font-mono text-xs text-foreground">
+                        {member.callsHandledThisWeek}
+                      </TableCell>
+                      <TableCell>
+                        <div className="font-mono text-xs text-foreground">
+                          {formatHoursAndMinutes(member.dutyMinutesAllTime)}
+                        </div>
+                        <div className="text-[10px] text-muted-foreground">{member.totalShiftsCount} shifts</div>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          {member.isOnDuty && canForceClockOut && (
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              onClick={() => handleOpenForceOut(member)}
+                              className="text-[11px] h-7 px-2"
+                            >
+                              <StopCircle className="w-3 h-3 mr-1" /> Force Out
+                            </Button>
+                          )}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleOpenHistory(member)}
+                            className="text-xs h-7 px-2"
                           >
-                            {role}
-                          </span>
-                        ))}
-                      </div>
-                    </TableCell>
-
-                    {/* Duty Status */}
-                    <TableCell>
-                      {member.isOnDuty ? (
-                        <Badge variant="active" dot className="text-[10px]">
-                          ON DUTY
-                        </Badge>
-                      ) : (
-                        <Badge variant="neutral" className="text-[10px]">
-                          OFF DUTY
-                        </Badge>
-                      )}
-                    </TableCell>
-
-                    {/* Today Hours */}
-                    <TableCell className="font-mono text-xs text-foreground font-medium">
-                      {formatHoursAndMinutes(member.dutyMinutesToday)}
-                    </TableCell>
-
-                    {/* This Week Hours */}
-                    <TableCell>
-                      <div className="space-y-1">
-                        <div className="font-mono text-xs text-foreground font-medium">
-                          {formatHoursAndMinutes(member.dutyMinutesThisWeek)}
+                            <Eye className="w-3.5 h-3.5 mr-1" /> View
+                          </Button>
                         </div>
-                        {/* Compact 15-hour compliance progress bar */}
-                        <div className="w-20 bg-secondary rounded-full h-1 overflow-hidden border border-border/40">
-                          <div
-                            className={`h-full ${
-                              member.dutyMinutesThisWeek >= 900
-                                ? 'bg-emerald-400'
-                                : member.dutyMinutesThisWeek >= 450
-                                ? 'bg-amber-400'
-                                : 'bg-primary'
-                            }`}
-                            style={{
-                              width: `${Math.min(100, Math.round((member.dutyMinutesThisWeek / 900) * 100))}%`,
-                            }}
-                          />
-                        </div>
-                      </div>
-                    </TableCell>
-
-                    {/* Lifetime Completed Hours */}
-                    <TableCell>
-                      <div className="font-mono text-xs text-foreground">
-                        {formatHoursAndMinutes(member.dutyMinutesAllTime)}
-                      </div>
-                      <div className="text-[10px] text-muted-foreground">
-                        {member.totalShiftsCount} shifts
-                      </div>
-                    </TableCell>
-
-                    {/* Actions */}
-                    <TableCell className="text-right">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleOpenHistory(member)}
-                        className="text-xs h-7 px-2"
-                      >
-                        <Eye className="w-3.5 h-3.5 mr-1" /> View
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
               )}
             </TableBody>
           </Table>
         </CardContent>
       </Card>
 
-      {/* Drill-down Member Shift History Modal */}
+      {/* Member Shift History Modal */}
       <Modal
         isOpen={historyModalOpen}
         onClose={() => setHistoryModalOpen(false)}
         title={selectedMember ? `${selectedMember.displayName} — Attendance History` : 'Attendance History'}
-        description={`EMS ID: ${selectedMember?.emsId || 'N/A'} • Showing recent verified duty sessions`}
+        description={`EMS ID: ${selectedMember?.emsId || 'N/A'} • Recent duty sessions`}
         maxWidth="2xl"
       >
         <div className="space-y-4">
-          {/* Member KPI Summary Strip */}
           {selectedMember && (
             <div className="grid grid-cols-3 gap-2.5 p-3 rounded-md bg-muted/40 border border-border text-center text-xs">
               <div>
@@ -559,7 +604,6 @@ export const DepartmentDutyBoardPage: React.FC = () => {
             </div>
           )}
 
-          {/* Shifts Table */}
           <div className="overflow-x-auto rounded-md border border-border">
             <Table>
               <TableHeader>
@@ -581,7 +625,7 @@ export const DepartmentDutyBoardPage: React.FC = () => {
                 ) : !memberHistoryData?.records || memberHistoryData.records.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={5} className="py-6 text-center text-xs text-muted-foreground">
-                      No duty sessions recorded yet for this officer.
+                      No duty sessions recorded yet.
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -597,19 +641,17 @@ export const DepartmentDutyBoardPage: React.FC = () => {
                         {session.clockOutAt ? format(new Date(session.clockOutAt), 'HH:mm:ss') : '—'}
                       </TableCell>
                       <TableCell className="text-xs font-mono font-medium text-foreground">
-                        {session.durationSeconds
+                        {session.durationSeconds !== null
                           ? `${(session.durationSeconds / 3600).toFixed(2)}h (${Math.floor(session.durationSeconds / 60)}m)`
                           : 'In Progress'}
                       </TableCell>
                       <TableCell className="text-right">
                         {session.status === 'in_progress' ? (
-                          <Badge variant="active" dot className="text-[10px]">
-                            ACTIVE
-                          </Badge>
+                          <Badge variant="active" dot className="text-[10px]">ACTIVE</Badge>
+                        ) : session.forcedClockOutBy ? (
+                          <Badge variant="warning" className="text-[10px]">FORCED OUT</Badge>
                         ) : (
-                          <Badge variant="neutral" className="text-[10px]">
-                            COMPLETED
-                          </Badge>
+                          <Badge variant="neutral" className="text-[10px]">COMPLETED</Badge>
                         )}
                       </TableCell>
                     </TableRow>
@@ -622,6 +664,68 @@ export const DepartmentDutyBoardPage: React.FC = () => {
           <div className="flex justify-end pt-2 border-t border-border">
             <Button variant="outline" size="sm" onClick={() => setHistoryModalOpen(false)}>
               Close
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Supervisor Force Clock-Out Modal */}
+      <Modal
+        isOpen={forceModalOpen}
+        onClose={() => setForceModalOpen(false)}
+        title="Supervisor Force Clock-Out"
+        description={`Force close active duty session for ${selectedMember?.displayName}. Action is written to the immutable audit log.`}
+      >
+        <div className="space-y-4 text-xs">
+          {forceError && (
+            <div className="p-3 bg-destructive/15 border border-destructive/30 rounded-md text-destructive flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{forceError}</span>
+            </div>
+          )}
+
+          <div className="space-y-1">
+            <label className="font-medium text-foreground block">
+              Custom Clock-Out Time (Optional — leave blank for right now)
+            </label>
+            <Input
+              type="datetime-local"
+              value={forceClockOutAt}
+              onChange={(e) => setForceClockOutAt(e.target.value)}
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="font-medium text-foreground block">Reason *</label>
+            <textarea
+              rows={3}
+              value={forceReason}
+              onChange={(e) => setForceReason(e.target.value)}
+              placeholder="e.g. Member logged off RP server without clocking out"
+              required
+              className="w-full px-3 py-2 bg-background/50 border border-input rounded-md"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-border">
+            <Button variant="outline" size="sm" onClick={() => setForceModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              isLoading={forceClockOutMutation.isPending}
+              disabled={!forceReason.trim() || !selectedMember}
+              onClick={() =>
+                selectedMember &&
+                forceClockOutMutation.mutate({
+                  uid: selectedMember.uid,
+                  reason: forceReason.trim(),
+                  clockOutAt: forceClockOutAt || undefined,
+                })
+              }
+            >
+              Confirm Force Clock-Out
             </Button>
           </div>
         </div>

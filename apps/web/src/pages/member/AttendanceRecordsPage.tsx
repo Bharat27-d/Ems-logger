@@ -39,6 +39,7 @@ export const AttendanceRecordsPage: React.FC = () => {
   const [selectedSession, setSelectedSession] = useState<AttendanceSession | null>(null);
 
   // Correction Form
+  const [requestType, setRequestType] = useState<'edit_session' | 'missed_shift'>('edit_session');
   const [reqClockIn, setReqClockIn] = useState('');
   const [reqClockOut, setReqClockOut] = useState('');
   const [correctionReason, setCorrectionReason] = useState('');
@@ -78,6 +79,7 @@ export const AttendanceRecordsPage: React.FC = () => {
   });
 
   const openCorrection = (session: AttendanceSession) => {
+    setRequestType('edit_session');
     setSelectedSession(session);
     setReqClockIn(session.clockInAt ? session.clockInAt.substring(0, 16) : '');
     setReqClockOut(session.clockOutAt ? session.clockOutAt.substring(0, 16) : '');
@@ -86,9 +88,19 @@ export const AttendanceRecordsPage: React.FC = () => {
     setCorrectionModalOpen(true);
   };
 
+  const openMissedShift = () => {
+    setRequestType('missed_shift');
+    setSelectedSession(null);
+    setReqClockIn('');
+    setReqClockOut('');
+    setCorrectionReason('');
+    setCorrectionError(null);
+    setCorrectionModalOpen(true);
+  };
+
   const handleCorrectionSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedSession) return;
+    if (requestType === 'edit_session' && !selectedSession) return;
     if (!reqClockIn || !reqClockOut) {
       setCorrectionError('Both clock-in and clock-out timestamps are required.');
       return;
@@ -103,7 +115,8 @@ export const AttendanceRecordsPage: React.FC = () => {
     }
 
     correctionMutation.mutate({
-      sessionId: selectedSession.id,
+      requestType,
+      sessionId: requestType === 'missed_shift' ? '' : selectedSession!.id,
       requestedClockInAt: new Date(reqClockIn).toISOString(),
       requestedClockOutAt: new Date(reqClockOut).toISOString(),
       reason: correctionReason,
@@ -127,6 +140,9 @@ export const AttendanceRecordsPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={openMissedShift}>
+            <FileEdit className="w-3.5 h-3.5 mr-1.5" /> Report Missed Shift
+          </Button>
           <Badge variant="outline" className="font-mono text-xs">
             {data?.total ?? 0} LOGGED SESSIONS
           </Badge>
@@ -310,8 +326,12 @@ export const AttendanceRecordsPage: React.FC = () => {
       <Modal
         isOpen={correctionModalOpen}
         onClose={() => setCorrectionModalOpen(false)}
-        title="Submit Attendance Correction Request"
-        description="Request an administrative timestamp adjustment. Supervisors will audit and verify."
+        title={requestType === 'missed_shift' ? 'Report Missed Shift' : 'Submit Attendance Correction Request'}
+        description={
+          requestType === 'missed_shift'
+            ? 'Forgot to clock in? Submit your shift start and end times for supervisor approval.'
+            : 'Request an administrative timestamp adjustment. Supervisors will audit and verify.'
+        }
         maxWidth="lg"
       >
         <form onSubmit={handleCorrectionSubmit} className="space-y-4">

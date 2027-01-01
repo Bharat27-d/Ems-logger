@@ -16,9 +16,11 @@ import {
   CalendarCheck,
   AlertTriangle,
   Radio,
-  ChevronRight,
-  User,
   Pencil,
+  FileHeart,
+  CalendarOff,
+  BookOpen,
+  Megaphone,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { Badge } from '../ui/badge';
@@ -75,6 +77,18 @@ export const AppLayout: React.FC = () => {
     if (path === '/dashboard') {
       return [{ label: 'Operations' }, { label: 'Duty & Clock-In' }];
     }
+    if (path === '/active-roster') {
+      return [{ label: 'Operations' }, { label: 'Active On-Duty Roster' }];
+    }
+    if (path === '/epcr') {
+      return [{ label: 'Operations' }, { label: 'Patient Care (ePCR)' }];
+    }
+    if (path === '/loa') {
+      return [{ label: 'Operations' }, { label: 'Leave of Absence' }];
+    }
+    if (path === '/sop') {
+      return [{ label: 'Operations' }, { label: 'SOP & Billing Guide' }];
+    }
     if (path === '/attendance-records') {
       return [{ label: 'Operations' }, { label: 'My Duty Records' }];
     }
@@ -86,6 +100,12 @@ export const AppLayout: React.FC = () => {
     }
     if (path === '/admin/duty-board' || path === '/duty-board') {
       return [{ label: 'Administration' }, { label: 'Department Duty Board' }];
+    }
+    if (path === '/admin/loa') {
+      return [{ label: 'Administration' }, { label: 'LOA Approvals' }];
+    }
+    if (path === '/admin/announcements') {
+      return [{ label: 'Administration' }, { label: 'Announcements' }];
     }
     if (path === '/admin/account-requests') {
       return [{ label: 'Administration' }, { label: 'Account Requests' }];
@@ -172,6 +192,26 @@ export const AppLayout: React.FC = () => {
                 <span>Duty & Clock-In</span>
               </NavLink>
 
+              <NavLink to="/active-roster" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+                <Radio className="w-4 h-4 shrink-0 text-emerald-400" />
+                <span>On-Duty Units</span>
+              </NavLink>
+
+              <NavLink to="/epcr" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+                <FileHeart className="w-4 h-4 shrink-0" />
+                <span>Patient Care (ePCR)</span>
+              </NavLink>
+
+              <NavLink to="/loa" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+                <CalendarOff className="w-4 h-4 shrink-0" />
+                <span>Leave of Absence</span>
+              </NavLink>
+
+              <NavLink to="/sop" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+                <BookOpen className="w-4 h-4 shrink-0" />
+                <span>SOP & Billing Guide</span>
+              </NavLink>
+
               <NavLink to="/attendance-records" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
                 <CalendarCheck className="w-4 h-4 shrink-0" />
                 <span>My Duty Records</span>
@@ -217,6 +257,16 @@ export const AppLayout: React.FC = () => {
                 <NavLink to="/admin/corrections" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>Duty Corrections</span>
+                </NavLink>
+
+                <NavLink to="/admin/loa" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+                  <CalendarOff className="w-4 h-4 shrink-0" />
+                  <span>LOA Approvals</span>
+                </NavLink>
+
+                <NavLink to="/admin/announcements" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+                  <Megaphone className="w-4 h-4 shrink-0" />
+                  <span>Announcements</span>
                 </NavLink>
 
                 <NavLink to="/admin/reports" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>

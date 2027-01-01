@@ -59,5 +59,29 @@ service cloud.firestore {
     match /auditLogs/{logId} {
       allow read: if false;
     }
+
+    // LOA requests: members can read their own LOA requests
+    match /loaRequests/{loaId} {
+      allow read: if isAuthenticated() && resource.data.memberUid == request.auth.uid;
+    }
+
+    // Patient Care Reports (ePCR): members can read their own reports
+    match /epcrReports/{reportId} {
+      allow read: if isAuthenticated() && resource.data.memberUid == request.auth.uid;
+    }
+
+    // Department announcements & SOP protocols: readable by authenticated members
+    match /announcements/{announcementId} {
+      allow read: if isAuthenticated();
+    }
+
+    match /sopProtocols/{sopId} {
+      allow read: if isAuthenticated();
+    }
+
+    // Member discipline & commendation records: members can read their own records
+    match /memberDiscipline/{recordId} {
+      allow read: if isAuthenticated() && resource.data.memberUid == request.auth.uid;
+    }
   }
 }
