@@ -21,16 +21,24 @@ export const StatCard: React.FC<StatCardProps> = ({
   className,
 }) => {
   const variantIndicator = {
-    default: 'text-muted-foreground bg-muted/50 border-border/60',
+    default: 'text-primary bg-primary/10 border-primary/20',
     danger: 'text-rose-400 bg-rose-500/10 border-rose-500/20',
     warning: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
     success: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
   };
 
+  const accentGlow = {
+    default: '',
+    danger: 'border-rose-500/25',
+    warning: 'border-amber-500/25',
+    success: 'border-emerald-500/25',
+  };
+
   return (
     <div
       className={cn(
-        'rounded-xl border border-border/90 bg-card/95 p-4 shadow-xs transition-all hover:border-border text-card-foreground',
+        'rounded-2xl border border-border/80 bg-card/85 backdrop-blur-md p-4 shadow-[0_6px_24px_rgb(0,0,0,0.06)] dark:shadow-[0_6px_24px_rgb(0,0,0,0.22)] transition-all hover:-translate-y-0.5 hover:border-primary/35 text-card-foreground',
+        accentGlow[variant],
         className
       )}
     >
@@ -41,7 +49,7 @@ export const StatCard: React.FC<StatCardProps> = ({
         {icon && (
           <div
             className={cn(
-              'h-7 w-7 rounded-lg border flex items-center justify-center shrink-0',
+              'h-8 w-8 rounded-xl border flex items-center justify-center shrink-0',
               variantIndicator[variant]
             )}
           >

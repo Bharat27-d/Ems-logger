@@ -14,7 +14,7 @@ export const QuotaDonutRing: React.FC<DonutRingProps> = ({
   percentage,
   size = 64,
   strokeWidth = 6,
-  colorClass = 'text-emerald-400',
+  colorClass = 'text-primary',
   label,
   sublabel,
 }) => {
@@ -24,7 +24,10 @@ export const QuotaDonutRing: React.FC<DonutRingProps> = ({
   const offset = circumference - (clamped / 100) * circumference;
 
   return (
-    <div className="relative inline-flex items-center justify-center shrink-0" style={{ width: size, height: size }}>
+    <div
+      className="relative inline-flex items-center justify-center shrink-0"
+      style={{ width: size, height: size }}
+    >
       <svg width={size} height={size} className="-rotate-90">
         <circle
           cx={size / 2}
@@ -77,7 +80,7 @@ export const InteractiveBarChart: React.FC<{
   data,
   unitSuffix = 'h',
   heightClass = 'h-40',
-  barColorClass = 'bg-primary/80 hover:bg-primary',
+  barColorClass = 'bg-gradient-to-t from-primary/80 to-emerald-400/90',
 }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const maxVal = Math.max(...data.map((d) => d.value), 1);
@@ -86,7 +89,7 @@ export const InteractiveBarChart: React.FC<{
     <div className={cn('w-full flex flex-col justify-end pt-4', heightClass)}>
       <div className="flex-1 flex items-end justify-between gap-2 px-1 border-b border-border/60">
         {data.map((item, idx) => {
-          const pct = item.value > 0 ? Math.max(10, Math.round((item.value / maxVal) * 100)) : 4;
+          const pct = item.value > 0 ? Math.max(12, Math.round((item.value / maxVal) * 100)) : 5;
           const hovered = hoveredIdx === idx;
           return (
             <div
@@ -96,7 +99,7 @@ export const InteractiveBarChart: React.FC<{
               onMouseLeave={() => setHoveredIdx(null)}
             >
               {hovered && (
-                <div className="absolute -top-8 z-20 px-2 py-0.5 rounded-md bg-popover border border-border text-popover-foreground text-[10px] font-mono shadow-lg whitespace-nowrap pointer-events-none">
+                <div className="absolute -top-8 z-20 px-2.5 py-1 rounded-lg bg-popover border border-border text-popover-foreground text-[10px] font-mono shadow-xl whitespace-nowrap pointer-events-none">
                   {item.tooltip || `${item.value}${unitSuffix}`}
                 </div>
               )}
@@ -106,10 +109,10 @@ export const InteractiveBarChart: React.FC<{
               <div
                 style={{ height: `${pct}%` }}
                 className={cn(
-                  'w-full max-w-[32px] rounded-t-md transition-all duration-300',
+                  'w-full max-w-[30px] rounded-t-lg transition-all duration-300',
                   item.value > 0
                     ? hovered
-                      ? 'bg-primary shadow-sm'
+                      ? 'bg-gradient-to-t from-primary to-emerald-300 shadow-[0_0_16px_rgba(6,182,212,0.35)]'
                       : barColorClass
                     : 'bg-muted/40'
                 )}
