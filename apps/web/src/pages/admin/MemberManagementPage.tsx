@@ -16,6 +16,7 @@ import {
 import { api } from '../../api/client';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
+import { StatCard } from '../../components/ui/stat-card';
 import { Modal } from '../../components/ui/modal';
 import { Input } from '../../components/ui/input';
 import { toast } from '../../components/ui/toast';
@@ -222,6 +223,36 @@ export const MemberManagementPage: React.FC = () => {
             {members?.length || 0} TOTAL MEMBERS
           </Badge>
         </div>
+      </div>
+
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <StatCard
+          title="Total Roster"
+          value={members?.length || 0}
+          subtitle="Matching filter"
+          icon={<Users className="w-3.5 h-3.5" />}
+        />
+        <StatCard
+          title="Approved"
+          value={(members || []).filter((m) => m.accountStatus === 'approved').length}
+          subtitle="Active clearance"
+          icon={<UserCheck className="w-3.5 h-3.5" />}
+          variant="success"
+        />
+        <StatCard
+          title="Certified Specialists"
+          value={(members || []).filter((m) => (m.certifications?.length || 0) > 0).length}
+          subtitle="FTO / MedEvac / SAR"
+          icon={<Award className="w-3.5 h-3.5" />}
+        />
+        <StatCard
+          title="Suspended"
+          value={(members || []).filter((m) => m.accountStatus === 'suspended').length}
+          subtitle="Revoked access"
+          icon={<ShieldAlert className="w-3.5 h-3.5" />}
+          variant="danger"
+        />
       </div>
 
       {/* Filter and Search Bar */}

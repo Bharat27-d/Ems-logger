@@ -26,6 +26,7 @@ import {
   TableCell,
 } from '../../components/ui/table';
 import { RenameUserModal } from '../../components/modals/RenameUserModal';
+import { QuotaDonutRing } from '../../components/charts/DashboardCharts';
 import { MemberAttendanceStats, CorrectionRequest, MemberDisciplineRecord } from '@ems/shared';
 import { format } from 'date-fns';
 
@@ -145,7 +146,7 @@ export const MemberProfilePage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 pt-1">
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 pt-1">
                 {user?.roleIds?.map((roleId) => (
                   <span
                     key={roleId}
@@ -159,6 +160,39 @@ export const MemberProfilePage: React.FC = () => {
                     {cert}
                   </Badge>
                 ))}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 p-3 rounded-xl bg-muted/30 border border-border/70 shrink-0">
+              <QuotaDonutRing
+                percentage={
+                  summary?.weeklyQuotaHours
+                    ? Math.min(
+                        100,
+                        Math.round((((summary?.currentWeekMinutes || 0) / 60) / summary.weeklyQuotaHours) * 100)
+                      )
+                    : 0
+                }
+                size={64}
+                strokeWidth={6}
+                colorClass={summary?.isOnLoa ? 'text-sky-400' : 'text-emerald-400'}
+                label={`${
+                  summary?.weeklyQuotaHours
+                    ? Math.min(
+                        100,
+                        Math.round((((summary?.currentWeekMinutes || 0) / 60) / summary.weeklyQuotaHours) * 100)
+                      )
+                    : 0
+                }%`}
+              />
+              <div className="text-xs">
+                <div className="text-[10px] font-semibold uppercase text-muted-foreground">Weekly Quota</div>
+                <div className="font-mono font-bold text-foreground">
+                  {((summary?.currentWeekMinutes || 0) / 60).toFixed(1)}h / {summary?.weeklyQuotaHours ?? 6}h
+                </div>
+                <div className="text-[10px] text-muted-foreground">
+                  {summary?.isOnLoa ? 'On Approved LOA' : 'Current Reporting Week'}
+                </div>
               </div>
             </div>
           </div>

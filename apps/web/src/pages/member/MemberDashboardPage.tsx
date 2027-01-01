@@ -1,11 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Clock,
   PlayCircle,
   StopCircle,
-  Calendar,
   History,
   Award,
   AlertCircle,
@@ -20,6 +19,7 @@ import {
   FileEdit,
   ArrowRight,
   CheckCircle2,
+  TrendingUp,
 } from 'lucide-react';
 import { api } from '../../api/client';
 import { useAuth } from '../../contexts/AuthContext';
@@ -28,7 +28,7 @@ import { Badge } from '../../components/ui/badge';
 import { Modal } from '../../components/ui/modal';
 import { Input } from '../../components/ui/input';
 import { toast } from '../../components/ui/toast';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card';
+import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import {
   Table,
   TableHeader,
@@ -38,14 +38,20 @@ import {
   TableCell,
 } from '../../components/ui/table';
 import {
+  QuotaDonutRing,
+  InteractiveBarChart,
+  BarChartDatum,
+} from '../../components/charts/DashboardCharts';
+import {
   AttendanceSession,
   MemberAttendanceStats,
   DutyStatusCode,
   DepartmentAnnouncement,
   ActiveRosterEntry,
+  PatientCareReport,
   EpcrOutcome,
 } from '@ems/shared';
-import { format } from 'date-fns';
+import { format, subDays, startOfDay, endOfDay } from 'date-fns';
 
 interface MemberSummaryExtended extends MemberAttendanceStats {
   weeklyQuotaHours?: number;
@@ -70,7 +76,7 @@ export const MemberDashboardPage: React.FC = () => {
   const [editUnitModalOpen, setEditUnitModalOpen] = useState(false);
   const [quickEpcrOpen, setQuickEpcrOpen] = useState(false);
 
-  // Smart remembered defaults for 1-click clock-in
+  // Remembered last-shift values
   const [unitCallsign, setUnitCallsign] = useState(
     () => localStorage.getItem('ems_last_unit') || ''
   );
@@ -80,7 +86,7 @@ export const MemberDashboardPage: React.FC = () => {
   const [partnerName, setPartnerName] = useState(
     () => localStorage.getItem('ems_last_partner') || ''
   );
-  const [dutyStatusCode, setDutyStatusCode] = useState<DutyStatusCode>('10-8');
+  const [dutyStatusCode] = useState<DutyStatusCode>('10-8');
   const [shiftNotes, setShiftNotes] = useState('');
   const [clockOutNotes, setClockOutNotes] = useState('');
 
@@ -102,7 +108,6 @@ export const MemberDashboardPage: React.FC = () => {
     queryFn: () => api.get('/operations/config'),
   });
 
-  // Pre-fill defaults once config arrives if empty
   useEffect(() => {
     if (!config) return;
     if (!unitCallsign && config.units?.length) {
@@ -131,6 +136,17 @@ export const MemberDashboardPage: React.FC = () => {
     queryKey: ['my-attendance'],
     queryFn: () => api.get('/attendance/me'),
     refetchInterval: 10000,
+  });
+
+  const { data: myRecordsData } = useQuery<{ records: AttendanceSession[] }>({
+    queryKey: ['my-dashboard-7d-records', user?.uid],
+    queryFn: () => api.get(`/attendance/records?memberUid=${user?.uid}&limit=100`),
+    enabled: !!user?.uid,
+  });
+
+  const { data: myEpcrs } = useQuery<PatientCareReport[]>({
+    queryKey: ['epcr-reports', 'mine', 'dashboard'],
+    queryFn: () => api.get('/epcr?scope=mine&limit=100'),
   });
 
   const { data: summary } = useQuery<MemberSummaryExtended>({
@@ -171,10 +187,44 @@ export const MemberDashboardPage: React.FC = () => {
     return () => clearInterval(interval);
   }, [activeSession]);
 
+  // Build 7-day personal duty bar chart from user's sessions
+  const last7DaysChart: BarChartDatum[] = useMemo(() => {
+    const sessions = myRecordsData?.records || attendanceData?.recentSessions || [];
+    const days: BarChartDatum[] = [];
+    const now = new Date();
+
+    for (let i = 6; i >= 0; i--) {
+      const target = subDays(now, i);
+      const dStart = startOfDay(target).getTime();
+      const dEnd = endOfDay(target).getTime();
+      let totalSec = 0;
+
+      for (const s of sessions) {
+        const sStart = new Date(s.clockInAt).getTime();
+        const sEnd = s.clockOutAt ? new Date(s.clockOutAt).getTime() : Date.now();
+        if (sEnd <= dStart || sStart >= dEnd) continue;
+        const overlapStart = Math.max(sStart, dStart);
+        const overlapEnd = Math.min(sEnd, dEnd);
+        if (overlapEnd > overlapStart) {
+          totalSec += (overlapEnd - overlapStart) / 1000;
+        }
+      }
+
+      const hours = Number((totalSec / 3600).toFixed(1));
+      days.push({
+        label: format(target, 'EEE'),
+        value: hours,
+        tooltip: `${format(target, 'dd MMM')}: ${hours}h`,
+      });
+    }
+    return days;
+  }, [myRecordsData, attendanceData]);
+
   const invalidateAttendance = () => {
     queryClient.invalidateQueries({ queryKey: ['my-attendance'] });
     queryClient.invalidateQueries({ queryKey: ['my-active-attendance'] });
     queryClient.invalidateQueries({ queryKey: ['my-attendance-summary'] });
+    queryClient.invalidateQueries({ queryKey: ['my-dashboard-7d-records'] });
     queryClient.invalidateQueries({ queryKey: ['active-duty-roster'] });
   };
 
@@ -250,18 +300,29 @@ export const MemberDashboardPage: React.FC = () => {
   const quotaPct = quotaHours > 0 ? Math.min(100, Math.round((weeklyHours / quotaHours) * 100)) : 100;
   const visibleNotices = (announcements || []).slice(0, 3);
 
+  const epcrStats = useMemo(() => {
+    const list = myEpcrs || [];
+    const total = list.length;
+    const transports = list.filter((r) => r.outcome === 'transported' || r.outcome === 'icu_admitted').length;
+    const treated = list.filter((r) => r.outcome === 'treated_on_scene').length;
+    const billing = list.reduce((sum, r) => sum + (r.billingAmount || 0), 0);
+    return { total, transports, treated, billing };
+  }, [myEpcrs]);
+
+  const availableUnitsCount = (activeRoster || []).filter((u) => u.dutyStatusCode === '10-8').length;
+
   return (
-    <div className="space-y-6">
-      {/* Greeting & Quick Actions Header */}
+    <div className="space-y-5">
+      {/* Top Dashboard Title Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
-            Welcome back, {user?.displayName?.split(' ')[0] || 'Medic'}
+            EMS Operations Dashboard
           </h1>
           <p className="text-xs text-muted-foreground mt-0.5 flex flex-wrap items-center gap-2">
-            <span className="font-mono text-foreground font-medium">{user?.emsId || 'PENDING ID'}</span>
+            <span>{user?.displayName}</span>
+            <span className="font-mono text-foreground">{user?.emsId || 'PENDING'}</span>
             {user?.emsRank && <span>• {user.emsRank}</span>}
-            <span>• {activeRoster?.length ?? 0} medic(s) currently on duty</span>
           </p>
         </div>
 
@@ -275,211 +336,297 @@ export const MemberDashboardPage: React.FC = () => {
             }}
             icon={<FileHeart className="w-3.5 h-3.5 text-rose-400" />}
           >
-            Quick Log ePCR
+            Log ePCR
           </Button>
           <Link to="/loa">
             <Button variant="outline" size="sm" icon={<CalendarOff className="w-3.5 h-3.5 text-sky-400" />}>
               Request LOA
             </Button>
           </Link>
+          <Link to="/attendance-records">
+            <Button variant="outline" size="sm" icon={<FileEdit className="w-3.5 h-3.5 text-amber-400" />}>
+              Missed Shift
+            </Button>
+          </Link>
         </div>
       </div>
 
-      {/* HERO SHIFT COMMAND CONSOLE */}
-      <Card
-        className={
-          isOnDuty
-            ? isOnBreak
-              ? 'border-amber-500/40 bg-gradient-to-br from-amber-500/5 via-card to-card'
-              : 'border-emerald-500/40 bg-gradient-to-br from-emerald-500/5 via-card to-card'
-            : 'border-border'
-        }
-      >
-        <CardContent className="p-5 sm:p-6">
-          {isOnDuty ? (
-            <div className="space-y-5">
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <Badge variant={isOnBreak ? 'warning' : 'active'} dot>
-                      {isOnBreak ? 'ON BREAK (10-7)' : 'SHIFT ACTIVE'}
-                    </Badge>
-                    {activeSession.unitCallsign && (
-                      <Badge variant="outline" className="font-mono gap-1">
-                        <Truck className="w-3 h-3 text-primary" /> {activeSession.unitCallsign}
-                      </Badge>
-                    )}
-                    {activeSession.station && (
-                      <Badge variant="outline" className="gap-1">
-                        <MapPin className="w-3 h-3 text-primary" /> {activeSession.station}
-                      </Badge>
-                    )}
-                    {activeSession.partnerName && (
-                      <Badge variant="outline" className="gap-1">
-                        <Users className="w-3 h-3 text-sky-400" /> {activeSession.partnerName}
-                      </Badge>
-                    )}
+      {/* ROW 1: 4 VISUAL KPI TILES */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {/* KPI 1: Shift Status */}
+        <Card
+          className={
+            isOnDuty
+              ? isOnBreak
+                ? 'border-amber-500/40 bg-gradient-to-br from-amber-500/10 via-card to-card'
+                : 'border-emerald-500/40 bg-gradient-to-br from-emerald-500/10 via-card to-card'
+              : ''
+          }
+        >
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Duty Status
+              </div>
+              <div
+                className={`text-2xl font-bold font-mono tabular-nums ${
+                  isOnDuty ? (isOnBreak ? 'text-amber-400' : 'text-emerald-400') : 'text-muted-foreground'
+                }`}
+              >
+                {elapsedTime}
+              </div>
+              <div className="text-xs text-muted-foreground truncate">
+                {isOnDuty
+                  ? `${activeSession?.unitCallsign || 'Active'} • ${activeSession?.dutyStatusCode || '10-8'}`
+                  : 'Ready to clock in'}
+              </div>
+            </div>
+            <div
+              className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${
+                isOnDuty
+                  ? isOnBreak
+                    ? 'bg-amber-500/15 border-amber-500/30 text-amber-400'
+                    : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+                  : 'bg-muted/50 border-border text-muted-foreground'
+              }`}
+            >
+              <Clock className="w-5 h-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* KPI 2: Weekly Quota Ring */}
+        <Card>
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                Weekly Quota
+                {summary?.isOnLoa && (
+                  <Badge variant="info" className="text-[9px] px-1 py-0">
+                    LOA
+                  </Badge>
+                )}
+              </div>
+              <div className="text-2xl font-bold font-mono tabular-nums text-foreground">
+                {weeklyHours.toFixed(1)}h{' '}
+                <span className="text-xs font-normal text-muted-foreground">/ {quotaHours}h</span>
+              </div>
+              <div className="text-xs text-muted-foreground">
+                Today: <span className="font-mono text-foreground">{formatHours(summary?.todayMinutes)}</span>
+              </div>
+            </div>
+            <QuotaDonutRing
+              percentage={quotaPct}
+              size={60}
+              strokeWidth={6}
+              colorClass={summary?.isOnLoa || weeklyHours >= quotaHours ? 'text-emerald-400' : 'text-primary'}
+              label={`${quotaPct}%`}
+            />
+          </CardContent>
+        </Card>
+
+        {/* KPI 3: ePCR Calls */}
+        <Card>
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Patient Calls (ePCR)
+              </div>
+              <div className="text-2xl font-bold font-mono tabular-nums text-foreground">
+                {summary?.epcrCountAllTime ?? epcrStats.total}
+              </div>
+              <div className="text-xs text-muted-foreground truncate">
+                {epcrStats.transports} transports • ${epcrStats.billing.toLocaleString()}
+              </div>
+            </div>
+            <div className="w-11 h-11 rounded-xl border bg-rose-500/10 border-rose-500/25 text-rose-400 flex items-center justify-center shrink-0">
+              <FileHeart className="w-5 h-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* KPI 4: On-Duty Fleet */}
+        <Card>
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Department On Duty
+              </div>
+              <div className="text-2xl font-bold font-mono tabular-nums text-foreground">
+                {activeRoster?.length ?? 0}{' '}
+                <span className="text-xs font-normal text-muted-foreground">units</span>
+              </div>
+              <div className="text-xs text-muted-foreground">
+                <span className="text-emerald-400 font-medium">{availableUnitsCount}</span> available (10-8)
+              </div>
+            </div>
+            <div className="w-11 h-11 rounded-xl border bg-sky-500/10 border-sky-500/25 text-sky-400 flex items-center justify-center shrink-0">
+              <Radio className="w-5 h-5" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* ROW 2: 12-COLUMN BENTO COCKPIT */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Left 5 Cols: Interactive Shift Cockpit */}
+        <Card className="lg:col-span-5 flex flex-col justify-between">
+          <CardHeader className="py-3.5 px-5 border-b border-border/60 flex flex-row items-center justify-between space-y-0">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <Truck className="w-4 h-4 text-primary" />
+              Shift Dispatch Control
+            </CardTitle>
+            <Badge variant={isOnDuty ? (isOnBreak ? 'warning' : 'active') : 'neutral'} dot className="text-[10px]">
+              {isOnDuty ? (isOnBreak ? 'BREAK (10-7)' : 'ONLINE') : 'STANDBY'}
+            </Badge>
+          </CardHeader>
+
+          <CardContent className="p-5 flex-1 flex flex-col justify-between gap-4">
+            {isOnDuty ? (
+              <>
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-2.5 text-xs">
+                    <div className="p-2.5 rounded-lg bg-muted/35 border border-border/60">
+                      <span className="text-[10px] text-muted-foreground uppercase block">Unit</span>
+                      <span className="font-mono font-semibold text-foreground">
+                        {activeSession.unitCallsign || 'Unassigned'}
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-muted/35 border border-border/60">
+                      <span className="text-[10px] text-muted-foreground uppercase block">Hospital</span>
+                      <span className="font-medium text-foreground truncate block">
+                        {activeSession.station || 'General Patrol'}
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="flex items-baseline gap-3">
-                    <span
-                      className={`text-4xl sm:text-5xl font-bold font-mono tabular-nums tracking-tight ${
-                        isOnBreak ? 'text-amber-400' : 'text-emerald-400'
-                      }`}
-                    >
-                      {elapsedTime}
-                    </span>
-                    <span className="text-xs font-mono text-muted-foreground uppercase">
-                      {isOnBreak ? 'Break Paused' : 'Net Shift Time'}
-                    </span>
-                  </div>
+                  {activeSession.partnerName && (
+                    <div className="text-xs text-muted-foreground flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5 text-sky-400" />
+                      Partner: <span className="text-foreground font-medium">{activeSession.partnerName}</span>
+                    </div>
+                  )}
 
-                  <p className="text-xs text-muted-foreground">
-                    Started at{' '}
-                    <span className="font-mono text-foreground">
-                      {format(new Date(activeSession.clockInAt), 'HH:mm:ss')}
-                    </span>
-                    {activeSession.notes ? ` • "${activeSession.notes}"` : ''}
-                  </p>
+                  {/* Quick 10-Code Pills */}
+                  <div className="space-y-1.5">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Radio Status (1-Click)
+                    </div>
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                      {TEN_CODE_OPTIONS.map((item) => {
+                        const selected = activeSession?.dutyStatusCode === item.code;
+                        return (
+                          <button
+                            key={item.code}
+                            disabled={isOnBreak || updateShiftMutation.isPending}
+                            onClick={() => updateShiftMutation.mutate({ dutyStatusCode: item.code })}
+                            title={item.label}
+                            className={`px-2 py-1.5 rounded-lg text-[11px] font-mono border text-center transition-all cursor-pointer ${
+                              selected
+                                ? 'bg-primary text-primary-foreground border-primary font-bold'
+                                : 'bg-muted/40 text-muted-foreground border-border hover:text-foreground'
+                            } disabled:opacity-50 disabled:cursor-not-allowed`}
+                          >
+                            {item.short}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="grid grid-cols-3 gap-2 pt-3 border-t border-border/60">
                   <Button
                     variant="outline"
-                    size="default"
+                    size="sm"
                     onClick={() => {
                       setUnitCallsign(activeSession?.unitCallsign || '');
                       setStation(activeSession?.station || '');
                       setPartnerName(activeSession?.partnerName || '');
                       setEditUnitModalOpen(true);
                     }}
-                    icon={<Truck className="w-4 h-4" />}
+                    icon={<MapPin className="w-3.5 h-3.5" />}
                   >
-                    Switch Unit
+                    Unit
                   </Button>
                   <Button
                     variant="outline"
-                    size="default"
+                    size="sm"
                     isLoading={updateShiftMutation.isPending}
                     onClick={() =>
                       updateShiftMutation.mutate({ breakAction: isOnBreak ? 'end' : 'start' })
                     }
-                    icon={<Coffee className="w-4 h-4 text-amber-400" />}
+                    icon={<Coffee className="w-3.5 h-3.5 text-amber-400" />}
                   >
-                    {isOnBreak ? 'Resume Duty' : 'Break (10-7)'}
+                    {isOnBreak ? 'Resume' : 'Break'}
                   </Button>
                   <Button
                     variant="destructive"
-                    size="default"
+                    size="sm"
                     onClick={() => {
                       setClockOutNotes('');
                       setClockOutModalOpen(true);
                     }}
-                    icon={<StopCircle className="w-4 h-4" />}
-                    className="px-5 font-semibold"
+                    icon={<StopCircle className="w-3.5 h-3.5" />}
                   >
                     End Shift
                   </Button>
                 </div>
-              </div>
-
-              {/* 1-Click 10-Code Status Bar */}
-              <div className="pt-4 border-t border-border/60 flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mr-1">
-                  Radio 10-Code:
-                </span>
-                {TEN_CODE_OPTIONS.map((item) => {
-                  const selected = activeSession?.dutyStatusCode === item.code;
-                  return (
-                    <button
-                      key={item.code}
-                      disabled={isOnBreak || updateShiftMutation.isPending}
-                      onClick={() => updateShiftMutation.mutate({ dutyStatusCode: item.code })}
-                      className={`px-3 py-1.5 rounded-lg text-xs border transition-all cursor-pointer flex items-center gap-1.5 ${
-                        selected
-                          ? 'bg-primary text-primary-foreground border-primary font-semibold shadow-xs'
-                          : 'bg-background/60 text-muted-foreground border-border hover:text-foreground hover:border-border/80'
-                      } disabled:opacity-50 disabled:cursor-not-allowed`}
+              </>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className="space-y-1">
+                    <label className="font-medium text-muted-foreground block">Unit / Callsign</label>
+                    <select
+                      value={unitCallsign}
+                      onChange={(e) => setUnitCallsign(e.target.value)}
+                      className="w-full h-9 px-2.5 bg-background/70 border border-input rounded-md text-xs text-foreground"
                     >
-                      <span className="font-mono font-bold">{item.short}</span>
-                      <span className="hidden sm:inline opacity-90">{item.label}</span>
-                    </button>
-                  );
-                })}
-                {isOnBreak && (
-                  <span className="text-[11px] text-amber-400 ml-1">
-                    Resume from break to change 10-code
-                  </span>
-                )}
-              </div>
-            </div>
-          ) : (
-            /* 1-CLICK INLINE CLOCK-IN BAR (NO MODAL REQUIRED) */
-            <div className="space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant="neutral" dot>
-                      STANDBY • OFF DUTY
-                    </Badge>
-                    <span className="text-xs text-muted-foreground">
-                      Your last unit & station are pre-selected
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
-                <div className="space-y-1 text-xs">
-                  <label className="font-medium text-muted-foreground block">Unit / Callsign</label>
-                  <select
-                    value={unitCallsign}
-                    onChange={(e) => setUnitCallsign(e.target.value)}
-                    className="w-full h-9 px-2.5 bg-background/70 border border-input rounded-md text-xs text-foreground"
-                  >
-                    <option value="">Unassigned</option>
-                    {(config?.units || ['Rescue-1', 'Rescue-2', 'Medic-10', 'MedEvac-1']).map((u) => (
-                      <option key={u} value={u}>
-                        {u}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-1 text-xs">
-                  <label className="font-medium text-muted-foreground block">Hospital / Station</label>
-                  <select
-                    value={station}
-                    onChange={(e) => setStation(e.target.value)}
-                    className="w-full h-9 px-2.5 bg-background/70 border border-input rounded-md text-xs text-foreground"
-                  >
-                    <option value="">General Patrol</option>
-                    {(config?.stations || ['Pillbox Hill Medical Center', 'Sandy Shores Medical Center']).map(
-                      (s) => (
-                        <option key={s} value={s}>
-                          {s}
+                      <option value="">Unassigned</option>
+                      {(config?.units || ['Rescue-1', 'Rescue-2', 'Medic-10', 'MedEvac-1']).map((u) => (
+                        <option key={u} value={u}>
+                          {u}
                         </option>
-                      )
-                    )}
-                  </select>
-                </div>
+                      ))}
+                    </select>
+                  </div>
 
-                <div className="space-y-1 text-xs">
-                  <label className="font-medium text-muted-foreground block">Partner (Optional)</label>
-                  <Input
-                    value={partnerName}
-                    onChange={(e) => setPartnerName(e.target.value)}
-                    placeholder="Riding with..."
-                  />
-                </div>
+                  <div className="space-y-1">
+                    <label className="font-medium text-muted-foreground block">Hospital / Station</label>
+                    <select
+                      value={station}
+                      onChange={(e) => setStation(e.target.value)}
+                      className="w-full h-9 px-2.5 bg-background/70 border border-input rounded-md text-xs text-foreground"
+                    >
+                      <option value="">General Patrol</option>
+                      {(config?.stations || ['Pillbox Hill Medical Center', 'Sandy Shores Medical Center']).map(
+                        (s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        )
+                      )}
+                    </select>
+                  </div>
 
-                <div className="space-y-1 text-xs">
-                  <label className="font-medium text-muted-foreground block">Shift Note (Optional)</label>
-                  <Input
-                    value={shiftNotes}
-                    onChange={(e) => setShiftNotes(e.target.value)}
-                    placeholder="Air standby, FTO, etc."
-                  />
+                  <div className="space-y-1">
+                    <label className="font-medium text-muted-foreground block">Partner (Optional)</label>
+                    <Input
+                      value={partnerName}
+                      onChange={(e) => setPartnerName(e.target.value)}
+                      placeholder="Riding with..."
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="font-medium text-muted-foreground block">Shift Note</label>
+                    <Input
+                      value={shiftNotes}
+                      onChange={(e) => setShiftNotes(e.target.value)}
+                      placeholder="Optional note..."
+                    />
+                  </div>
                 </div>
 
                 <Button
@@ -496,293 +643,212 @@ export const MemberDashboardPage: React.FC = () => {
                     })
                   }
                   icon={<PlayCircle className="w-4 h-4" />}
-                  className="w-full font-semibold shadow-sm"
+                  className="w-full font-semibold"
                 >
-                  Start Shift
+                  Clock In & Start Shift
                 </Button>
+              </>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Middle 4 Cols: 7-Day Personal Duty Chart */}
+        <Card className="lg:col-span-4 flex flex-col">
+          <CardHeader className="py-3.5 px-5 border-b border-border/60 flex flex-row items-center justify-between space-y-0">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-primary" />
+              7-Day Duty Hours
+            </CardTitle>
+            <span className="text-[11px] font-mono text-muted-foreground">
+              {formatHours(summary?.last7DaysMinutes)} total
+            </span>
+          </CardHeader>
+          <CardContent className="p-5 flex-1 flex flex-col justify-between">
+            <InteractiveBarChart data={last7DaysChart} unitSuffix="h" heightClass="h-44" />
+            <div className="grid grid-cols-3 gap-2 pt-3 mt-3 border-t border-border/60 text-center text-xs">
+              <div>
+                <div className="text-[10px] text-muted-foreground uppercase">Prev Week</div>
+                <div className="font-mono font-semibold text-foreground">
+                  {formatHours(summary?.previousWeekMinutes)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] text-muted-foreground uppercase">14 Days</div>
+                <div className="font-mono font-semibold text-foreground">
+                  {formatHours(summary?.last14DaysMinutes)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] text-muted-foreground uppercase">Lifetime</div>
+                <div className="font-mono font-semibold text-emerald-400">
+                  {formatHours(summary?.lifetimeCompletedMinutes)}
+                </div>
               </div>
             </div>
-          )}
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
 
-      {/* MAIN 2-COLUMN CONVENIENT WORKSPACE */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left 2 Columns: On-Duty Units + Recent Shifts */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Who's On Duty Right Now */}
-          <Card>
-            <CardHeader className="py-3.5 px-5 border-b border-border/60 flex flex-row items-center justify-between space-y-0">
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-                <CardTitle className="text-sm font-semibold">
-                  Units Currently On Duty ({activeRoster?.length ?? 0})
-                </CardTitle>
+        {/* Right 3 Cols: Live On-Duty Units Feed */}
+        <Card className="lg:col-span-3 flex flex-col">
+          <CardHeader className="py-3.5 px-4 border-b border-border/60 flex flex-row items-center justify-between space-y-0">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+              Live Units
+            </CardTitle>
+            <Link to="/active-roster" className="text-[11px] text-primary hover:underline flex items-center gap-0.5">
+              All <ArrowRight className="w-3 h-3" />
+            </Link>
+          </CardHeader>
+          <CardContent className="p-3.5 flex-1 overflow-y-auto max-h-64 space-y-2">
+            {!activeRoster || activeRoster.length === 0 ? (
+              <div className="py-10 text-center text-xs text-muted-foreground">
+                No medics on duty right now.
               </div>
-              <Link
-                to="/active-roster"
-                className="text-xs text-primary hover:underline flex items-center gap-1 font-medium"
-              >
-                Full Roster <ArrowRight className="w-3 h-3" />
-              </Link>
-            </CardHeader>
-
-            <CardContent className="p-4">
-              {!activeRoster || activeRoster.length === 0 ? (
-                <div className="py-6 text-center text-xs text-muted-foreground">
-                  No units currently on duty. Start your shift above to go live!
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {activeRoster.slice(0, 6).map((unit) => (
-                    <div
-                      key={unit.uid}
-                      className="p-3 rounded-lg border border-border/70 bg-muted/25 flex items-center justify-between gap-2"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        {unit.discordAvatarUrl ? (
-                          <img
-                            src={unit.discordAvatarUrl}
-                            alt={unit.displayName}
-                            className="w-8 h-8 rounded-full border border-border object-cover shrink-0"
-                          />
-                        ) : (
-                          <div className="w-8 h-8 rounded-full bg-secondary border border-border flex items-center justify-center font-semibold text-[10px] shrink-0">
-                            {unit.displayName.substring(0, 2).toUpperCase()}
-                          </div>
-                        )}
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold text-foreground truncate">
-                            {unit.displayName}
-                          </div>
-                          <div className="text-[11px] text-muted-foreground truncate">
-                            <span className="font-mono text-foreground">
-                              {unit.unitCallsign || 'Patrol'}
-                            </span>
-                            {unit.station ? ` • ${unit.station.split(' ')[0]}` : ''}
-                          </div>
-                        </div>
-                      </div>
-                      <Badge
-                        variant={unit.isOnBreak ? 'warning' : 'active'}
-                        className="font-mono text-[10px] shrink-0"
-                      >
-                        {unit.dutyStatusCode}
-                      </Badge>
+            ) : (
+              activeRoster.slice(0, 6).map((unit) => (
+                <div
+                  key={unit.uid}
+                  className="p-2.5 rounded-lg border border-border/70 bg-muted/25 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-foreground truncate">{unit.displayName}</div>
+                    <div className="text-[10px] font-mono text-muted-foreground truncate">
+                      {unit.unitCallsign || 'Patrol'}
+                      {unit.station ? ` • ${unit.station.split(' ')[0]}` : ''}
                     </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Recent Shifts Table */}
-          <Card>
-            <CardHeader className="py-3.5 px-5 border-b border-border/60 flex flex-row items-center justify-between space-y-0">
-              <div>
-                <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                  <History className="w-4 h-4 text-muted-foreground" />
-                  My Recent Shifts
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Forgot a shift? Report it directly from My Shifts
-                </CardDescription>
-              </div>
-              <Link
-                to="/attendance-records"
-                className="text-xs text-primary hover:underline flex items-center gap-1 font-medium"
-              >
-                All Shifts & Missed <ArrowRight className="w-3 h-3" />
-              </Link>
-            </CardHeader>
-
-            <CardContent className="p-0">
-              <Table className="border-0 rounded-none">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Unit & Station</TableHead>
-                    <TableHead>In → Out</TableHead>
-                    <TableHead>Net Time</TableHead>
-                    <TableHead className="text-right">Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {loadingAttendance ? (
-                    <TableRow>
-                      <TableCell colSpan={5} className="py-8 text-center text-xs text-muted-foreground">
-                        Loading shifts...
-                      </TableCell>
-                    </TableRow>
-                  ) : !attendanceData?.recentSessions?.length ? (
-                    <TableRow>
-                      <TableCell colSpan={5} className="py-8 text-center text-xs text-muted-foreground">
-                        No shifts logged yet.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    attendanceData.recentSessions.slice(0, 6).map((s) => (
-                      <TableRow key={s.id}>
-                        <TableCell className="text-xs font-medium">
-                          {format(new Date(s.clockInAt), 'dd MMM')}
-                        </TableCell>
-                        <TableCell className="text-xs">
-                          <div className="font-mono text-foreground">{s.unitCallsign || '—'}</div>
-                          <div className="text-[10px] text-muted-foreground truncate max-w-[140px]">
-                            {s.station || ''}
-                          </div>
-                        </TableCell>
-                        <TableCell className="font-mono text-xs text-muted-foreground">
-                          {format(new Date(s.clockInAt), 'HH:mm')} →{' '}
-                          {s.clockOutAt ? format(new Date(s.clockOutAt), 'HH:mm') : 'Live'}
-                        </TableCell>
-                        <TableCell className="font-mono text-xs font-semibold text-foreground">
-                          {s.durationSeconds !== null
-                            ? `${(s.durationSeconds / 3600).toFixed(2)}h`
-                            : 'Active'}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {s.status === 'in_progress' ? (
-                            <Badge variant="active" dot className="text-[10px]">
-                              LIVE
-                            </Badge>
-                          ) : s.forcedClockOutBy ? (
-                            <Badge variant="warning" className="text-[10px]">
-                              FORCED
-                            </Badge>
-                          ) : (
-                            <Badge variant="neutral" className="text-[10px]">
-                              DONE
-                            </Badge>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Right Column: Weekly Quota, Stats & Command Notices */}
-        <div className="space-y-6">
-          {/* Weekly Quota + Compact Stats */}
-          <Card>
-            <CardHeader className="py-3.5 px-5 border-b border-border/60">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-primary" />
-                  Weekly Quota & Stats
-                </CardTitle>
-                {summary?.isOnLoa ? (
-                  <Badge variant="info" className="text-[10px]">ON LOA</Badge>
-                ) : weeklyHours >= quotaHours ? (
-                  <Badge variant="success" className="text-[10px]">MET</Badge>
-                ) : (
-                  <Badge variant="warning" className="text-[10px]">IN PROGRESS</Badge>
-                )}
-              </div>
-            </CardHeader>
-            <CardContent className="p-5 space-y-4">
-              <div className="space-y-1.5">
-                <div className="flex items-baseline justify-between text-xs">
-                  <span className="font-mono font-bold text-lg text-foreground tabular-nums">
-                    {weeklyHours.toFixed(1)}h{' '}
-                    <span className="text-xs font-normal text-muted-foreground">/ {quotaHours}h</span>
-                  </span>
-                  <span className="font-mono text-xs text-muted-foreground">{quotaPct}%</span>
-                </div>
-                <div className="w-full h-2.5 rounded-full bg-secondary overflow-hidden border border-border/50">
-                  <div
-                    className={`h-full transition-all ${
-                      summary?.isOnLoa || weeklyHours >= quotaHours ? 'bg-emerald-400' : 'bg-primary'
-                    }`}
-                    style={{ width: `${quotaPct}%` }}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-border/60 text-xs">
-                <div className="p-2.5 rounded-lg bg-muted/35 border border-border/60">
-                  <div className="text-[10px] text-muted-foreground uppercase font-semibold">Today</div>
-                  <div className="font-mono font-bold text-sm text-foreground mt-0.5 tabular-nums">
-                    {formatHours(summary?.todayMinutes)}
                   </div>
-                </div>
-                <div className="p-2.5 rounded-lg bg-muted/35 border border-border/60">
-                  <div className="text-[10px] text-muted-foreground uppercase font-semibold">Last Week</div>
-                  <div className="font-mono font-bold text-sm text-foreground mt-0.5 tabular-nums">
-                    {formatHours(summary?.previousWeekMinutes)}
-                  </div>
-                </div>
-                <div className="p-2.5 rounded-lg bg-muted/35 border border-border/60">
-                  <div className="text-[10px] text-muted-foreground uppercase font-semibold">Lifetime</div>
-                  <div className="font-mono font-bold text-sm text-foreground mt-0.5 tabular-nums">
-                    {formatHours(summary?.lifetimeCompletedMinutes)}
-                  </div>
-                </div>
-                <div className="p-2.5 rounded-lg bg-muted/35 border border-border/60">
-                  <div className="text-[10px] text-muted-foreground uppercase font-semibold">ePCR Calls</div>
-                  <div className="font-mono font-bold text-sm text-emerald-400 mt-0.5 tabular-nums">
-                    {summary?.epcrCountAllTime ?? 0}
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Command Notices & Shift Handover */}
-          <Card>
-            <CardHeader className="py-3.5 px-5 border-b border-border/60">
-              <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                <Megaphone className="w-4 h-4 text-primary" />
-                Department Bulletins
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-4 space-y-2.5">
-              {visibleNotices.length === 0 ? (
-                <div className="py-6 text-center text-xs text-muted-foreground">
-                  No active command notices or shift handovers.
-                </div>
-              ) : (
-                visibleNotices.map((ann) => (
-                  <div
-                    key={ann.id}
-                    className={`p-3 rounded-lg border text-xs space-y-1 ${
-                      ann.priority === 'urgent'
-                        ? 'bg-destructive/10 border-destructive/30'
-                        : ann.priority === 'important'
-                          ? 'bg-amber-500/10 border-amber-500/30'
-                          : 'bg-muted/30 border-border/70'
-                    }`}
+                  <Badge
+                    variant={unit.isOnBreak ? 'warning' : 'active'}
+                    className="font-mono text-[10px] shrink-0"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-foreground">{ann.title}</span>
-                      <Badge variant="outline" className="text-[9px] shrink-0">
-                        {ann.category.replace('_', ' ').toUpperCase()}
-                      </Badge>
-                    </div>
-                    <p className="text-muted-foreground leading-relaxed">{ann.content}</p>
-                  </div>
-                ))
-              )}
+                    {unit.dutyStatusCode}
+                  </Badge>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      </div>
 
-              <div className="pt-2 border-t border-border/60 grid grid-cols-2 gap-2">
-                <Link to="/attendance-records">
-                  <Button variant="outline" size="sm" className="w-full text-xs" icon={<FileEdit className="w-3.5 h-3.5" />}>
-                    Missed Shift
-                  </Button>
-                </Link>
-                <Link to="/profile">
-                  <Button variant="outline" size="sm" className="w-full text-xs" icon={<Award className="w-3.5 h-3.5" />}>
-                    My Record
-                  </Button>
-                </Link>
+      {/* ROW 3: RECENT SHIFTS + BULLETINS */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Recent Shifts Table (7 cols) */}
+        <Card className="lg:col-span-7">
+          <CardHeader className="py-3.5 px-5 border-b border-border/60 flex flex-row items-center justify-between space-y-0">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <History className="w-4 h-4 text-muted-foreground" />
+              Recent Duty Sessions
+            </CardTitle>
+            <Link
+              to="/attendance-records"
+              className="text-xs text-primary hover:underline flex items-center gap-1 font-medium"
+            >
+              View All <ArrowRight className="w-3 h-3" />
+            </Link>
+          </CardHeader>
+          <CardContent className="p-0">
+            <Table className="border-0 rounded-none">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Date</TableHead>
+                  <TableHead>Unit</TableHead>
+                  <TableHead>In → Out</TableHead>
+                  <TableHead>Duration</TableHead>
+                  <TableHead className="text-right">Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {loadingAttendance ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="py-8 text-center text-xs text-muted-foreground">
+                      Loading shifts...
+                    </TableCell>
+                  </TableRow>
+                ) : !attendanceData?.recentSessions?.length ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="py-8 text-center text-xs text-muted-foreground">
+                      No duty sessions logged yet.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  attendanceData.recentSessions.slice(0, 5).map((s) => (
+                    <TableRow key={s.id}>
+                      <TableCell className="text-xs font-medium">
+                        {format(new Date(s.clockInAt), 'dd MMM')}
+                      </TableCell>
+                      <TableCell className="text-xs font-mono text-foreground">
+                        {s.unitCallsign || '—'}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground">
+                        {format(new Date(s.clockInAt), 'HH:mm')} →{' '}
+                        {s.clockOutAt ? format(new Date(s.clockOutAt), 'HH:mm') : 'Live'}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs font-semibold text-foreground">
+                        {s.durationSeconds !== null ? `${(s.durationSeconds / 3600).toFixed(2)}h` : 'Active'}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {s.status === 'in_progress' ? (
+                          <Badge variant="active" dot className="text-[10px]">
+                            LIVE
+                          </Badge>
+                        ) : s.forcedClockOutBy ? (
+                          <Badge variant="warning" className="text-[10px]">
+                            FORCED
+                          </Badge>
+                        ) : (
+                          <Badge variant="neutral" className="text-[10px]">
+                            DONE
+                          </Badge>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+
+        {/* Department Bulletins & Quick Links (5 cols) */}
+        <Card className="lg:col-span-5 flex flex-col justify-between">
+          <CardHeader className="py-3.5 px-5 border-b border-border/60 flex flex-row items-center justify-between space-y-0">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <Megaphone className="w-4 h-4 text-primary" />
+              Command Bulletins & Handover
+            </CardTitle>
+            <Link to="/profile" className="text-[11px] text-primary hover:underline flex items-center gap-1">
+              <Award className="w-3 h-3" /> Profile
+            </Link>
+          </CardHeader>
+          <CardContent className="p-4 space-y-2.5 flex-1">
+            {visibleNotices.length === 0 ? (
+              <div className="py-8 text-center text-xs text-muted-foreground">
+                No active command announcements or shift handovers.
               </div>
-            </CardContent>
-          </Card>
-        </div>
+            ) : (
+              visibleNotices.map((ann) => (
+                <div
+                  key={ann.id}
+                  className={`p-3 rounded-lg border text-xs space-y-1 ${
+                    ann.priority === 'urgent'
+                      ? 'bg-destructive/10 border-destructive/30'
+                      : ann.priority === 'important'
+                        ? 'bg-amber-500/10 border-amber-500/30'
+                        : 'bg-muted/30 border-border/70'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-foreground">{ann.title}</span>
+                    <Badge variant="outline" className="text-[9px] shrink-0">
+                      {ann.category.replace('_', ' ').toUpperCase()}
+                    </Badge>
+                  </div>
+                  <p className="text-muted-foreground leading-relaxed">{ann.content}</p>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
       </div>
 
       {/* Clock Out Confirmation Modal */}
@@ -894,12 +960,12 @@ export const MemberDashboardPage: React.FC = () => {
         </div>
       </Modal>
 
-      {/* Quick ePCR Call Log Modal right from Duty Station */}
+      {/* Quick ePCR Call Log Modal */}
       <Modal
         isOpen={quickEpcrOpen}
         onClose={() => setQuickEpcrOpen(false)}
         title="Quick Log Patient Care Report (ePCR)"
-        description="Log a medical call right from your Duty Station."
+        description="Log a medical call right from your Operations Dashboard."
         maxWidth="lg"
       >
         <form

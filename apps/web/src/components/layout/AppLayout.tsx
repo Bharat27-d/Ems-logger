@@ -25,6 +25,8 @@ import {
   ChevronDown,
   Coffee,
   Play,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { Badge } from '../ui/badge';
@@ -56,7 +58,18 @@ export const AppLayout: React.FC = () => {
   const [quickJumpOpen, setQuickJumpOpen] = useState(false);
   const [sopDrawerOpen, setSopDrawerOpen] = useState(false);
   const [staffMenuExpanded, setStaffMenuExpanded] = useState(true);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => localStorage.getItem('ems_sidebar_collapsed') === 'true'
+  );
   const [nowMs, setNowMs] = useState(Date.now());
+
+  const toggleSidebarCollapsed = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      localStorage.setItem('ems_sidebar_collapsed', String(next));
+      return next;
+    });
+  };
 
   // 1-second timer tick for live header shift clock
   useEffect(() => {
@@ -180,24 +193,27 @@ export const AppLayout: React.FC = () => {
       {/* Left Sidebar */}
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-50 w-64 bg-card/95 backdrop-blur-md border-r border-border flex flex-col transition-transform duration-200 ease-in-out md:sticky md:top-0 md:h-screen md:translate-x-0',
+          'fixed inset-y-0 left-0 z-50 bg-card/95 backdrop-blur-md border-r border-border flex flex-col transition-all duration-200 ease-in-out md:sticky md:top-0 md:h-screen md:translate-x-0',
+          sidebarCollapsed ? 'md:w-[68px] w-64' : 'w-64',
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         )}
       >
         {/* Brand Header */}
-        <div className="h-14 px-4 border-b border-border flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="h-14 px-3.5 border-b border-border flex items-center justify-between shrink-0">
+          <div className={cn('flex items-center gap-2.5 min-w-0', sidebarCollapsed && 'md:justify-center md:w-full')}>
             <div className="w-8 h-8 rounded-lg bg-primary text-primary-foreground flex items-center justify-center font-bold shadow-sm shrink-0">
               <Activity className="w-4 h-4" />
             </div>
-            <div className="flex flex-col min-w-0">
-              <span className="font-semibold text-xs tracking-wider uppercase text-foreground leading-tight truncate max-w-[155px]">
-                {deptConfig?.departmentName || 'SAN ANDREAS EMS'}
-              </span>
-              <span className="text-[10px] text-muted-foreground font-mono leading-none mt-0.5">
-                EMS CAD PORTAL
-              </span>
-            </div>
+            {!sidebarCollapsed && (
+              <div className="flex flex-col min-w-0">
+                <span className="font-semibold text-xs tracking-wider uppercase text-foreground leading-tight truncate max-w-[140px]">
+                  {deptConfig?.departmentName || 'SAN ANDREAS EMS'}
+                </span>
+                <span className="text-[10px] text-muted-foreground font-mono leading-none mt-0.5">
+                  DASHBOARD CAD
+                </span>
+              </div>
+            )}
           </div>
           <button
             onClick={() => setMobileMenuOpen(false)}
@@ -209,61 +225,63 @@ export const AppLayout: React.FC = () => {
         </div>
 
         {/* Navigation Links */}
-        <div className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+        <div className="flex-1 overflow-y-auto px-2.5 py-4 space-y-5">
           <div>
-            <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 mb-2">
-              Operations
-            </div>
+            {!sidebarCollapsed && (
+              <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-3 mb-2">
+                Operations
+              </div>
+            )}
             <nav className="space-y-1">
-              <NavLink to="/dashboard" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+              <NavLink to="/dashboard" title="Dashboard" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
                 <span className="flex items-center gap-2.5">
                   <Clock className="w-4 h-4 shrink-0 text-primary" />
-                  <span>Duty Station</span>
+                  {!sidebarCollapsed && <span>Dashboard</span>}
                 </span>
-                {isOnDuty && (
+                {!sidebarCollapsed && isOnDuty && (
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                 )}
               </NavLink>
 
-              <NavLink to="/active-roster" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+              <NavLink to="/active-roster" title="On-Duty Units" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
                 <span className="flex items-center gap-2.5">
                   <Radio className="w-4 h-4 shrink-0 text-emerald-400" />
-                  <span>On-Duty Units</span>
+                  {!sidebarCollapsed && <span>On-Duty Units</span>}
                 </span>
               </NavLink>
 
-              <NavLink to="/epcr" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+              <NavLink to="/epcr" title="Patient Care (ePCR)" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
                 <span className="flex items-center gap-2.5">
                   <FileHeart className="w-4 h-4 shrink-0" />
-                  <span>Patient Care (ePCR)</span>
+                  {!sidebarCollapsed && <span>Patient Care (ePCR)</span>}
                 </span>
               </NavLink>
 
-              <NavLink to="/attendance-records" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+              <NavLink to="/attendance-records" title="My Shifts" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
                 <span className="flex items-center gap-2.5">
                   <CalendarCheck className="w-4 h-4 shrink-0" />
-                  <span>My Shifts</span>
+                  {!sidebarCollapsed && <span>My Shifts</span>}
                 </span>
               </NavLink>
 
-              <NavLink to="/loa" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+              <NavLink to="/loa" title="Leave (LOA)" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
                 <span className="flex items-center gap-2.5">
                   <CalendarOff className="w-4 h-4 shrink-0" />
-                  <span>Leave (LOA)</span>
+                  {!sidebarCollapsed && <span>Leave (LOA)</span>}
                 </span>
               </NavLink>
 
-              <NavLink to="/sop" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+              <NavLink to="/sop" title="SOP & Billing" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
                 <span className="flex items-center gap-2.5">
                   <BookOpen className="w-4 h-4 shrink-0" />
-                  <span>SOP & Billing</span>
+                  {!sidebarCollapsed && <span>SOP & Billing</span>}
                 </span>
               </NavLink>
 
-              <NavLink to="/profile" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+              <NavLink to="/profile" title="My Profile" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
                 <span className="flex items-center gap-2.5">
                   <Shield className="w-4 h-4 shrink-0" />
-                  <span>My Profile</span>
+                  {!sidebarCollapsed && <span>My Profile</span>}
                 </span>
               </NavLink>
             </nav>
@@ -271,108 +289,110 @@ export const AppLayout: React.FC = () => {
 
           {(isAdmin || isSupervisor) && (
             <div>
-              <button
-                type="button"
-                onClick={() => setStaffMenuExpanded((v) => !v)}
-                className="w-full px-3 mb-2 flex items-center justify-between text-[10px] font-semibold text-muted-foreground uppercase tracking-wider hover:text-foreground cursor-pointer"
-              >
-                <span className="flex items-center gap-1.5">
-                  Command Staff
-                  {!!staffSummary?.pendingRequestsCount && (
-                    <span className="px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-300 font-mono text-[9px]">
-                      {staffSummary.pendingRequestsCount}
-                    </span>
-                  )}
-                </span>
-                <ChevronDown
-                  className={cn(
-                    'w-3.5 h-3.5 transition-transform',
-                    staffMenuExpanded ? 'rotate-0' : '-rotate-90'
-                  )}
-                />
-              </button>
+              {!sidebarCollapsed && (
+                <button
+                  type="button"
+                  onClick={() => setStaffMenuExpanded((v) => !v)}
+                  className="w-full px-3 mb-2 flex items-center justify-between text-[10px] font-semibold text-muted-foreground uppercase tracking-wider hover:text-foreground cursor-pointer"
+                >
+                  <span className="flex items-center gap-1.5">
+                    Command Staff
+                    {!!staffSummary?.pendingRequestsCount && (
+                      <span className="px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-300 font-mono text-[9px]">
+                        {staffSummary.pendingRequestsCount}
+                      </span>
+                    )}
+                  </span>
+                  <ChevronDown
+                    className={cn(
+                      'w-3.5 h-3.5 transition-transform',
+                      staffMenuExpanded ? 'rotate-0' : '-rotate-90'
+                    )}
+                  />
+                </button>
+              )}
 
-              {staffMenuExpanded && (
+              {(staffMenuExpanded || sidebarCollapsed) && (
                 <nav className="space-y-1">
-                  <NavLink to="/admin" end onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+                  <NavLink to="/admin" end title="Command Hub" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
                     <span className="flex items-center gap-2.5">
                       <Activity className="w-4 h-4 shrink-0" />
-                      <span>Command Hub</span>
+                      {!sidebarCollapsed && <span>Command Hub</span>}
                     </span>
                   </NavLink>
 
-                  <NavLink to="/admin/duty-board" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+                  <NavLink to="/admin/duty-board" title="Live Duty Board" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
                     <span className="flex items-center gap-2.5">
                       <Radio className="w-4 h-4 shrink-0 text-emerald-400" />
-                      <span>Live Duty Board</span>
+                      {!sidebarCollapsed && <span>Live Duty Board</span>}
                     </span>
                   </NavLink>
 
-                  <NavLink to="/admin/account-requests" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+                  <NavLink to="/admin/account-requests" title="Onboarding" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
                     <span className="flex items-center gap-2.5">
                       <UserCheck className="w-4 h-4 shrink-0" />
-                      <span>Onboarding</span>
+                      {!sidebarCollapsed && <span>Onboarding</span>}
                     </span>
-                    {!!staffSummary?.pendingRequestsCount && (
+                    {!sidebarCollapsed && !!staffSummary?.pendingRequestsCount && (
                       <Badge variant="warning" className="text-[10px] px-1.5 py-0">
                         {staffSummary.pendingRequestsCount}
                       </Badge>
                     )}
                   </NavLink>
 
-                  <NavLink to="/admin/members" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+                  <NavLink to="/admin/members" title="Member Roster" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
                     <span className="flex items-center gap-2.5">
                       <Users className="w-4 h-4 shrink-0" />
-                      <span>Member Roster</span>
+                      {!sidebarCollapsed && <span>Member Roster</span>}
                     </span>
                   </NavLink>
 
-                  <NavLink to="/admin/corrections" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+                  <NavLink to="/admin/corrections" title="Corrections" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
                     <span className="flex items-center gap-2.5">
                       <AlertTriangle className="w-4 h-4 shrink-0" />
-                      <span>Corrections</span>
+                      {!sidebarCollapsed && <span>Corrections</span>}
                     </span>
                   </NavLink>
 
-                  <NavLink to="/admin/loa" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+                  <NavLink to="/admin/loa" title="LOA Approvals" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
                     <span className="flex items-center gap-2.5">
                       <CalendarOff className="w-4 h-4 shrink-0" />
-                      <span>LOA Approvals</span>
+                      {!sidebarCollapsed && <span>LOA Approvals</span>}
                     </span>
                   </NavLink>
 
-                  <NavLink to="/admin/announcements" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+                  <NavLink to="/admin/announcements" title="Announcements" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
                     <span className="flex items-center gap-2.5">
                       <Megaphone className="w-4 h-4 shrink-0" />
-                      <span>Announcements</span>
+                      {!sidebarCollapsed && <span>Announcements</span>}
                     </span>
                   </NavLink>
 
-                  <NavLink to="/admin/reports" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+                  <NavLink to="/admin/reports" title="Excel Reports" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
                     <span className="flex items-center gap-2.5">
                       <FileSpreadsheet className="w-4 h-4 shrink-0" />
-                      <span>Excel Reports</span>
+                      {!sidebarCollapsed && <span>Excel Reports</span>}
                     </span>
                   </NavLink>
 
-                  <NavLink to="/admin/roles" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+                  <NavLink to="/admin/roles" title="Roles & Perms" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
                     <span className="flex items-center gap-2.5">
                       <ClipboardList className="w-4 h-4 shrink-0" />
-                      <span>Roles & Perms</span>
+                      {!sidebarCollapsed && <span>Roles & Perms</span>}
                     </span>
                   </NavLink>
 
-                  <NavLink to="/admin/audit-logs" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+                  <NavLink to="/admin/audit-logs" title="Audit Trail" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
                     <span className="flex items-center gap-2.5">
                       <History className="w-4 h-4 shrink-0" />
-                      <span>Audit Trail</span>
+                      {!sidebarCollapsed && <span>Audit Trail</span>}
                     </span>
                   </NavLink>
 
-                  <NavLink to="/admin/settings" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
+                  <NavLink to="/admin/settings" title="Settings" onClick={() => setMobileMenuOpen(false)} className={navItemClass}>
                     <span className="flex items-center gap-2.5">
                       <Settings className="w-4 h-4 shrink-0" />
-                      <span>Settings</span>
+                      {!sidebarCollapsed && <span>Settings</span>}
                     </span>
                   </NavLink>
                 </nav>
@@ -382,47 +402,71 @@ export const AppLayout: React.FC = () => {
         </div>
 
         {/* User Footer Card */}
-        <div className="p-3 border-t border-border bg-card/80 shrink-0">
-          <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-muted/40 border border-border/60">
-            <div className="flex items-center gap-2.5 min-w-0">
+        <div className="p-2.5 border-t border-border bg-card/80 shrink-0">
+          {sidebarCollapsed ? (
+            <div className="flex flex-col items-center gap-2 py-1">
               {user?.discordAvatarUrl ? (
                 <img
                   src={user.discordAvatarUrl}
                   alt={user.displayName}
-                  className="w-8 h-8 rounded-full border border-border object-cover shrink-0"
+                  title={`${user.displayName} (${user.emsId || 'PENDING'})`}
+                  className="w-8 h-8 rounded-full border border-border object-cover"
                 />
               ) : (
-                <div className="w-8 h-8 rounded-full bg-secondary border border-border flex items-center justify-center font-semibold text-xs text-foreground shrink-0">
+                <div className="w-8 h-8 rounded-full bg-secondary border border-border flex items-center justify-center font-semibold text-xs">
                   {user?.displayName?.substring(0, 2).toUpperCase() || 'EM'}
                 </div>
               )}
-              <div className="min-w-0">
-                <div className="text-xs font-semibold text-foreground truncate leading-tight">
-                  {user?.displayName}
-                </div>
-                <div className="text-[10px] font-mono text-muted-foreground truncate">
-                  {user?.emsId || 'PENDING'} {user?.emsRank ? `• ${user.emsRank}` : ''}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-0.5 shrink-0">
-              <button
-                onClick={() => setRenameModalOpen(true)}
-                className="text-muted-foreground hover:text-foreground p-1.5 rounded-md hover:bg-muted transition-colors cursor-pointer"
-                title="Rename Officer Display Name"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-              </button>
               <button
                 onClick={handleLogout}
-                className="text-muted-foreground hover:text-destructive p-1.5 rounded-md hover:bg-muted transition-colors cursor-pointer"
+                className="text-muted-foreground hover:text-destructive p-1.5 rounded-md hover:bg-muted cursor-pointer"
                 title="Sign Out"
               >
                 <LogOut className="w-3.5 h-3.5" />
               </button>
             </div>
-          </div>
+          ) : (
+            <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-muted/40 border border-border/60">
+              <div className="flex items-center gap-2.5 min-w-0">
+                {user?.discordAvatarUrl ? (
+                  <img
+                    src={user.discordAvatarUrl}
+                    alt={user.displayName}
+                    className="w-8 h-8 rounded-full border border-border object-cover shrink-0"
+                  />
+                ) : (
+                  <div className="w-8 h-8 rounded-full bg-secondary border border-border flex items-center justify-center font-semibold text-xs text-foreground shrink-0">
+                    {user?.displayName?.substring(0, 2).toUpperCase() || 'EM'}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-foreground truncate leading-tight">
+                    {user?.displayName}
+                  </div>
+                  <div className="text-[10px] font-mono text-muted-foreground truncate">
+                    {user?.emsId || 'PENDING'} {user?.emsRank ? `• ${user.emsRank}` : ''}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-0.5 shrink-0">
+                <button
+                  onClick={() => setRenameModalOpen(true)}
+                  className="text-muted-foreground hover:text-foreground p-1.5 rounded-md hover:bg-muted transition-colors cursor-pointer"
+                  title="Rename Officer Display Name"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={handleLogout}
+                  className="text-muted-foreground hover:text-destructive p-1.5 rounded-md hover:bg-muted transition-colors cursor-pointer"
+                  title="Sign Out"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </aside>
 
@@ -430,13 +474,20 @@ export const AppLayout: React.FC = () => {
       <div className="flex-1 flex flex-col min-w-0">
         {/* Sticky Top Command Bar */}
         <header className="h-14 bg-card/75 backdrop-blur-md border-b border-border sticky top-0 z-30 px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               onClick={() => setMobileMenuOpen(true)}
               className="md:hidden text-muted-foreground hover:text-foreground p-1.5 rounded-md hover:bg-muted cursor-pointer"
               aria-label="Open menu"
             >
               <Menu className="w-5 h-5" />
+            </button>
+            <button
+              onClick={toggleSidebarCollapsed}
+              className="hidden md:flex text-muted-foreground hover:text-foreground p-1.5 rounded-md hover:bg-muted cursor-pointer"
+              title={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+            >
+              {sidebarCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
             </button>
             <Breadcrumbs items={breadcrumbs} />
           </div>

@@ -15,6 +15,7 @@ import {
 import { api } from '../../api/client';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
+import { StatCard } from '../../components/ui/stat-card';
 import { Modal } from '../../components/ui/modal';
 import { Input } from '../../components/ui/input';
 import { toast } from '../../components/ui/toast';
@@ -161,6 +162,31 @@ export const AttendanceRecordsPage: React.FC = () => {
             {data?.total ?? 0} LOGGED SESSIONS
           </Badge>
         </div>
+      </div>
+
+      {/* KPI Summary Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <StatCard
+          title="Matching Shifts"
+          value={data?.total ?? 0}
+          subtitle="Total records matching filters"
+          icon={<Clock className="w-3.5 h-3.5" />}
+        />
+        <StatCard
+          title="Page Duration Total"
+          value={`${(
+            (data?.records || []).reduce((acc, s) => acc + (s.durationSeconds || 0), 0) / 3600
+          ).toFixed(1)}h`}
+          subtitle="Sum of displayed shifts"
+          icon={<Calendar className="w-3.5 h-3.5" />}
+          variant="success"
+        />
+        <StatCard
+          title="Corrected Shifts"
+          value={(data?.records || []).filter((s) => !!s.correctedAt).length}
+          subtitle="Adjusted or missed-shift logs"
+          icon={<FileEdit className="w-3.5 h-3.5" />}
+        />
       </div>
 
       {/* Filter Toolbar */}
