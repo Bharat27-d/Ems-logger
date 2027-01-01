@@ -223,7 +223,7 @@ const AdminDashboardContent: React.FC = () => {
           value={summary?.openAnomaliesCount ?? (isSummaryLoading ? '—' : 0)}
           icon={<AlertTriangle className="w-3.5 h-3.5" />}
           variant={summary?.openAnomaliesCount ? 'danger' : 'default'}
-          subtitle="Shifts >16h threshold"
+          subtitle="Overdue open shifts"
         />
       </div>
 
@@ -280,7 +280,10 @@ const AdminDashboardContent: React.FC = () => {
                     return (
                       <TableRow key={s.id}>
                         <TableCell className="font-medium text-xs text-foreground">
-                          {s.displayNameSnapshot || 'Unknown'}
+                          <div>{s.displayNameSnapshot || 'Unknown'}</div>
+                          {s.unitCallsign && (
+                            <div className="text-[10px] font-mono text-muted-foreground">{s.unitCallsign}</div>
+                          )}
                         </TableCell>
                         <TableCell className="font-mono text-xs text-muted-foreground">
                           {s.emsIdSnapshot || 'N/A'}
@@ -292,8 +295,8 @@ const AdminDashboardContent: React.FC = () => {
                           {elapsed}
                         </TableCell>
                         <TableCell className="text-right">
-                          <Badge variant="active" dot className="text-[10px]">
-                            ON DUTY
+                          <Badge variant={s.breakStartedAt ? 'warning' : 'active'} dot className="text-[10px]">
+                            {s.breakStartedAt ? 'ON BREAK' : s.dutyStatusCode || 'ON DUTY'}
                           </Badge>
                         </TableCell>
                       </TableRow>

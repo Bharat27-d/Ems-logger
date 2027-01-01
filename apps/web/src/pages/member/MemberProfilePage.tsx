@@ -255,7 +255,11 @@ export const MemberProfilePage: React.FC = () => {
                 corrections.map((req) => (
                   <TableRow key={req.id}>
                     <TableCell className="font-mono text-xs text-muted-foreground">
-                      {req.sessionId.substring(0, 10)}...
+                      {req.requestType === 'missed_shift' || req.sessionId === 'missed_shift' ? (
+                        <Badge variant="info" className="text-[10px]">MISSED SHIFT</Badge>
+                      ) : (
+                        `${req.sessionId.substring(0, 10)}...`
+                      )}
                     </TableCell>
                     <TableCell className="font-mono text-xs text-foreground">
                       {format(new Date(req.requestedClockInAt), 'MM/dd HH:mm')} →{' '}

@@ -73,12 +73,15 @@ export const SystemSettingsPage: React.FC = () => {
     onSuccess: () => {
       setSuccessMessage('Department system settings updated successfully.');
       setErrorMessage(null);
+      toast.success('Settings Saved', 'Department configuration updated.');
       queryClient.invalidateQueries({ queryKey: ['system-settings'] });
       queryClient.invalidateQueries({ queryKey: ['operations-config'] });
       setTimeout(() => setSuccessMessage(null), 4000);
     },
     onError: (err: any) => {
-      setErrorMessage(err.message || 'Failed to update system settings');
+      const msg = err.message || 'Failed to update system settings';
+      setErrorMessage(msg);
+      toast.error('Save Failed', msg);
     },
   });
 

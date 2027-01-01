@@ -13,6 +13,7 @@ import {
 import { api } from '../../api/client';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
+import { toast } from '../../components/ui/toast';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card';
 import {
   Table,
@@ -51,6 +52,17 @@ export const ReportsExportPage: React.FC = () => {
   });
 
   const handleDownload = async () => {
+    if (period === 'custom') {
+      if (!customStartDate || !customEndDate) {
+        toast.warning('Date Range Required', 'Please select both start and end dates for custom export.');
+        return;
+      }
+      if (customEndDate < customStartDate) {
+        toast.warning('Invalid Date Range', 'End date must be on or after start date.');
+        return;
+      }
+    }
+
     setIsExporting(true);
     try {
       const payload = {
@@ -67,9 +79,10 @@ export const ReportsExportPage: React.FC = () => {
         payload,
         `EMS_Duty_Attendance_Report_${dateStr}.xlsx`
       );
-    } catch (err) {
+      toast.success('Workbook Exported', 'Your 5-worksheet Excel report has been downloaded.');
+    } catch (err: any) {
       console.error('Export download error:', err);
-      alert('Failed to generate Excel report. Please try again.');
+      toast.error('Export Failed', err?.message || 'Failed to generate Excel report. Please try again.');
     } finally {
       setIsExporting(false);
     }

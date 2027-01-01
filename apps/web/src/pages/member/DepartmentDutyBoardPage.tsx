@@ -715,7 +715,7 @@ export const DepartmentDutyBoardPage: React.FC = () => {
               variant="destructive"
               size="sm"
               isLoading={forceClockOutMutation.isPending}
-              disabled={!forceReason.trim() || !selectedMember}
+              disabled={forceReason.trim().length < 3 || !selectedMember}
               onClick={() =>
                 selectedMember &&
                 forceClockOutMutation.mutate({

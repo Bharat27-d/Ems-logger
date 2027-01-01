@@ -13,6 +13,7 @@ import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { Modal } from '../../components/ui/modal';
 import { Input } from '../../components/ui/input';
+import { toast } from '../../components/ui/toast';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card';
 import { Role, Permission } from '@ems/shared';
 
@@ -47,16 +48,20 @@ export const RoleManagementPage: React.FC = () => {
       return api.post('/roles', payload);
     },
     onSuccess: () => {
+      const wasEdit = !!editingRole;
       setRoleModalOpen(false);
       setEditingRole(null);
       setRoleName('');
       setRoleDescription('');
       setSelectedPermissionIds([]);
       setActionError(null);
+      toast.success(wasEdit ? 'Role Updated' : 'Role Created', 'Permissions matrix saved.');
       queryClient.invalidateQueries({ queryKey: ['roles-list'] });
     },
     onError: (err: any) => {
-      setActionError(err.message || 'Saving role failed');
+      const msg = err.message || 'Saving role failed';
+      setActionError(msg);
+      toast.error('Save Role Failed', msg);
     },
   });
 
@@ -254,6 +259,7 @@ export const RoleManagementPage: React.FC = () => {
               variant="default"
               size="sm"
               isLoading={saveRoleMutation.isPending}
+              disabled={roleName.trim().length < 2}
               onClick={() =>
                 saveRoleMutation.mutate({
                   name: roleName.trim(),

@@ -60,6 +60,7 @@ export const MemberDashboardPage: React.FC = () => {
   const [elapsedTime, setElapsedTime] = useState<string>('00:00:00');
   const [clockInModalOpen, setClockInModalOpen] = useState(false);
   const [clockOutModalOpen, setClockOutModalOpen] = useState(false);
+  const [editUnitModalOpen, setEditUnitModalOpen] = useState(false);
   const [notes, setNotes] = useState('');
   const [unitCallsign, setUnitCallsign] = useState('');
   const [station, setStation] = useState('');
@@ -162,6 +163,7 @@ export const MemberDashboardPage: React.FC = () => {
   const updateShiftMutation = useMutation({
     mutationFn: (payload: any) => api.patch('/attendance/active', payload),
     onSuccess: () => {
+      setEditUnitModalOpen(false);
       toast.success('Shift Updated', 'Your live unit status has been updated.');
       invalidateAttendance();
     },
@@ -300,7 +302,13 @@ export const MemberDashboardPage: React.FC = () => {
                         <MapPin className="w-3 h-3 text-primary" /> {activeSession.station}
                       </span>
                     )}
+                    {activeSession.partnerName && (
+                      <span className="text-foreground">• Partner: {activeSession.partnerName}</span>
+                    )}
                   </p>
+                  {activeSession.notes && (
+                    <p className="text-[11px] text-muted-foreground italic">Note: {activeSession.notes}</p>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-1">
@@ -321,6 +329,19 @@ export const MemberDashboardPage: React.FC = () => {
                   <Button
                     variant="outline"
                     size="default"
+                    onClick={() => {
+                      setUnitCallsign(activeSession?.unitCallsign || '');
+                      setStation(activeSession?.station || '');
+                      setPartnerName(activeSession?.partnerName || '');
+                      setEditUnitModalOpen(true);
+                    }}
+                    icon={<Truck className="w-4 h-4" />}
+                  >
+                    Edit Unit
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="default"
                     isLoading={updateShiftMutation.isPending}
                     onClick={() =>
                       updateShiftMutation.mutate({
@@ -334,6 +355,7 @@ export const MemberDashboardPage: React.FC = () => {
                   <Button
                     onClick={() => {
                       setActionError(null);
+                      setNotes('');
                       setClockOutModalOpen(true);
                     }}
                     variant="destructive"
@@ -348,6 +370,7 @@ export const MemberDashboardPage: React.FC = () => {
                 <Button
                   onClick={() => {
                     setActionError(null);
+                    setNotes('');
                     setUnitCallsign((prev) => prev || config?.units?.[0] || '');
                     setStation((prev) => prev || config?.stations?.[0] || '');
                     setClockInModalOpen(true);
@@ -374,16 +397,22 @@ export const MemberDashboardPage: React.FC = () => {
                   <button
                     key={item.code}
                     disabled={isOnBreak || updateShiftMutation.isPending}
+                    title={isOnBreak ? 'Resume duty from break to change 10-code' : item.label}
                     onClick={() => updateShiftMutation.mutate({ dutyStatusCode: item.code })}
                     className={`px-2.5 py-1 rounded-md text-xs font-mono border transition-colors cursor-pointer ${
                       activeSession?.dutyStatusCode === item.code
                         ? 'bg-primary text-primary-foreground border-primary font-semibold'
                         : 'bg-muted/40 text-muted-foreground border-border hover:text-foreground'
-                    } disabled:opacity-50`}
+                    } disabled:opacity-50 disabled:cursor-not-allowed`}
                   >
                     {item.label}
                   </button>
                 ))}
+                {isOnBreak && (
+                  <span className="text-[11px] text-amber-400 ml-1">
+                    Resume from break to switch 10-codes
+                  </span>
+                )}
               </div>
             </div>
           )}
@@ -695,6 +724,78 @@ export const MemberDashboardPage: React.FC = () => {
               icon={<StopCircle className="w-4 h-4" />}
             >
               Confirm Clock Out
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Mid-Shift Unit / Station Update Modal */}
+      <Modal
+        isOpen={editUnitModalOpen}
+        onClose={() => setEditUnitModalOpen(false)}
+        title="Update Active Unit Assignment"
+        description="Change your ambulance callsign, assigned hospital, or riding partner mid-shift."
+      >
+        <div className="space-y-4 text-xs">
+          <div className="space-y-1">
+            <label className="block font-medium text-foreground">Unit / Callsign</label>
+            <select
+              value={unitCallsign}
+              onChange={(e) => setUnitCallsign(e.target.value)}
+              className="w-full px-2.5 py-2 bg-background border border-input rounded-md text-xs text-foreground"
+            >
+              <option value="">Unassigned</option>
+              {(config?.units || ['Rescue-1', 'Rescue-2', 'Medic-10', 'MedEvac-1']).map((u) => (
+                <option key={u} value={u}>
+                  {u}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className="block font-medium text-foreground">Hospital / Station</label>
+            <select
+              value={station}
+              onChange={(e) => setStation(e.target.value)}
+              className="w-full px-2.5 py-2 bg-background border border-input rounded-md text-xs text-foreground"
+            >
+              <option value="">General Patrol</option>
+              {(config?.stations || ['Pillbox Hill Medical Center', 'Sandy Shores Medical Center']).map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className="block font-medium text-foreground">Partner (Optional)</label>
+            <Input
+              type="text"
+              value={partnerName}
+              onChange={(e) => setPartnerName(e.target.value)}
+              placeholder="e.g. Medic Davis"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-border">
+            <Button variant="outline" size="sm" onClick={() => setEditUnitModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="default"
+              size="sm"
+              isLoading={updateShiftMutation.isPending}
+              onClick={() =>
+                updateShiftMutation.mutate({
+                  unitCallsign: unitCallsign || null,
+                  station: station || null,
+                  partnerName: partnerName || null,
+                })
+              }
+            >
+              Save Assignment
             </Button>
           </div>
         </div>

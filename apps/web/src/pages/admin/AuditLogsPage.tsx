@@ -79,6 +79,11 @@ export const AuditLogsPage: React.FC = () => {
             <option value="user">Member Accounts</option>
             <option value="account_request">Account Onboarding</option>
             <option value="correction">Shift Corrections</option>
+            <option value="loa">Leave of Absence (LOA)</option>
+            <option value="epcr">Patient Care (ePCR)</option>
+            <option value="announcement">Announcements</option>
+            <option value="sop">SOP & Protocols</option>
+            <option value="discipline">Discipline & Awards</option>
             <option value="role">Roles & Permissions</option>
             <option value="export">Report Exports</option>
             <option value="setting">System Settings</option>

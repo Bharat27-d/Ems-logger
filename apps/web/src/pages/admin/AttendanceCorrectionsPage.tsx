@@ -13,6 +13,7 @@ import { api } from '../../api/client';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { Modal } from '../../components/ui/modal';
+import { toast } from '../../components/ui/toast';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card';
 import {
   Table,
@@ -47,12 +48,15 @@ export const AttendanceCorrectionsPage: React.FC = () => {
       setSelectedReq(null);
       setReviewNotes('');
       setActionError(null);
+      toast.success('Correction Reviewed', `Request marked as ${decision}.`);
       queryClient.invalidateQueries({ queryKey: ['admin-corrections'] });
       queryClient.invalidateQueries({ queryKey: ['attendance-records'] });
       queryClient.invalidateQueries({ queryKey: ['department-summary'] });
     },
     onError: (err: any) => {
-      setActionError(err.message || 'Review action failed');
+      const msg = err.message || 'Review action failed';
+      setActionError(msg);
+      toast.error('Review Failed', msg);
     },
   });
 
@@ -257,7 +261,7 @@ export const AttendanceCorrectionsPage: React.FC = () => {
               variant={decision === 'approved' ? 'default' : 'destructive'}
               size="sm"
               isLoading={reviewMutation.isPending}
-              disabled={!reviewNotes.trim()}
+              disabled={reviewNotes.trim().length < 3}
               onClick={() =>
                 reviewMutation.mutate({
                   status: decision,

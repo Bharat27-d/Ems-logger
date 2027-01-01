@@ -17,6 +17,7 @@ import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { Modal } from '../../components/ui/modal';
 import { Input } from '../../components/ui/input';
+import { toast } from '../../components/ui/toast';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card';
 import {
   Table,
@@ -71,18 +72,31 @@ export const AttendanceRecordsPage: React.FC = () => {
       setSelectedSession(null);
       setCorrectionReason('');
       setCorrectionError(null);
+      toast.success(
+        requestType === 'missed_shift' ? 'Missed Shift Submitted' : 'Correction Submitted',
+        'Your request has been queued for supervisor review.'
+      );
       queryClient.invalidateQueries({ queryKey: ['attendance-records'] });
+      queryClient.invalidateQueries({ queryKey: ['my-corrections'] });
     },
     onError: (err: any) => {
-      setCorrectionError(err.message || 'Failed to submit correction request');
+      const msg = err.message || 'Failed to submit correction request';
+      setCorrectionError(msg);
+      toast.error('Submission Failed', msg);
     },
   });
+
+  const toLocalDateTimeInput = (iso?: string | null) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    return isNaN(d.getTime()) ? '' : format(d, "yyyy-MM-dd'T'HH:mm");
+  };
 
   const openCorrection = (session: AttendanceSession) => {
     setRequestType('edit_session');
     setSelectedSession(session);
-    setReqClockIn(session.clockInAt ? session.clockInAt.substring(0, 16) : '');
-    setReqClockOut(session.clockOutAt ? session.clockOutAt.substring(0, 16) : '');
+    setReqClockIn(toLocalDateTimeInput(session.clockInAt));
+    setReqClockOut(toLocalDateTimeInput(session.clockOutAt));
     setCorrectionReason('');
     setCorrectionError(null);
     setCorrectionModalOpen(true);

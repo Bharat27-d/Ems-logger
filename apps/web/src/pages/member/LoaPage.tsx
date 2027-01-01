@@ -77,6 +77,7 @@ export const LoaPage: React.FC<{ adminMode?: boolean }> = ({ adminMode = false }
       toast.info('LOA Cancelled', 'Your leave request has been cancelled.');
       queryClient.invalidateQueries({ queryKey: ['loa-requests'] });
     },
+    onError: (err: any) => toast.error('Cancel Failed', err.message || 'Could not cancel LOA request'),
   });
 
   return (
@@ -329,7 +330,8 @@ export const LoaPage: React.FC<{ adminMode?: boolean }> = ({ adminMode = false }
               variant={decision === 'approved' ? 'default' : 'destructive'}
               size="sm"
               isLoading={reviewMutation.isPending}
-              onClick={() => reviewMutation.mutate({ status: decision, reviewNotes })}
+              disabled={reviewNotes.trim().length < 2}
+              onClick={() => reviewMutation.mutate({ status: decision, reviewNotes: reviewNotes.trim() })}
             >
               Confirm {decision === 'approved' ? 'Approval' : 'Rejection'}
             </Button>

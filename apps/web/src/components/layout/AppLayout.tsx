@@ -64,7 +64,23 @@ export const AppLayout: React.FC = () => {
     refetchInterval: 10000,
   });
 
-  const isOnDuty = !!attendanceData?.activeSession;
+  const { data: deptConfig } = useQuery<{ departmentName?: string }>({
+    queryKey: ['operations-config'],
+    queryFn: () => api.get('/operations/config'),
+  });
+
+  const activeSession = attendanceData?.activeSession;
+  const isOnDuty = !!activeSession;
+  const isOnBreak = !!activeSession?.breakStartedAt;
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
 
   const handleLogout = async () => {
     await logout();
@@ -162,9 +178,9 @@ export const AppLayout: React.FC = () => {
             <div className="w-8 h-8 rounded-md bg-primary text-primary-foreground flex items-center justify-center font-bold shadow-xs">
               <Activity className="w-4 h-4" />
             </div>
-            <div className="flex flex-col">
-              <span className="font-semibold text-xs tracking-wider uppercase text-foreground leading-tight">
-                SAN ANDREAS EMS
+            <div className="flex flex-col min-w-0">
+              <span className="font-semibold text-xs tracking-wider uppercase text-foreground leading-tight truncate max-w-[155px]">
+                {deptConfig?.departmentName || 'SAN ANDREAS EMS'}
               </span>
               <span className="text-[10px] text-muted-foreground font-mono leading-none mt-0.5">
                 CAD & OPERATIONS
@@ -365,9 +381,15 @@ export const AppLayout: React.FC = () => {
 
             {/* Active Duty Status Badge */}
             {isOnDuty ? (
-              <Badge variant="active" dot className="px-2.5 py-1">
-                ON DUTY
-              </Badge>
+              isOnBreak ? (
+                <Badge variant="warning" dot className="px-2.5 py-1">
+                  ON BREAK (10-7)
+                </Badge>
+              ) : (
+                <Badge variant="active" dot className="px-2.5 py-1">
+                  ON DUTY{activeSession?.unitCallsign ? ` • ${activeSession.unitCallsign}` : ''} ({activeSession?.dutyStatusCode || '10-8'})
+                </Badge>
+              )
             ) : (
               <Badge variant="neutral" dot className="px-2.5 py-1">
                 OFF DUTY

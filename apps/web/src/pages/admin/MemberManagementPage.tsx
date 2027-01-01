@@ -98,10 +98,14 @@ export const MemberManagementPage: React.FC = () => {
       setEditModalOpen(false);
       setSelectedMember(null);
       setActionError(null);
+      toast.success('Member Updated', 'Profile, rank, and role assignments saved.');
       queryClient.invalidateQueries({ queryKey: ['members-roster'] });
+      queryClient.invalidateQueries({ queryKey: ['department-duty-board'] });
     },
     onError: (err: any) => {
-      setActionError(err.message || 'Update failed');
+      const msg = err.message || 'Update failed';
+      setActionError(msg);
+      toast.error('Update Failed', msg);
     },
   });
 
@@ -113,17 +117,24 @@ export const MemberManagementPage: React.FC = () => {
       setSelectedMember(null);
       setSuspendReason('');
       setActionError(null);
+      toast.warning('Member Suspended', 'Account access has been revoked.');
       queryClient.invalidateQueries({ queryKey: ['members-roster'] });
     },
     onError: (err: any) => {
-      setActionError(err.message || 'Suspension failed');
+      const msg = err.message || 'Suspension failed';
+      setActionError(msg);
+      toast.error('Suspension Failed', msg);
     },
   });
 
   const reactivateMutation = useMutation({
     mutationFn: (uid: string) => api.post(`/members/${uid}/reactivate`),
     onSuccess: () => {
+      toast.success('Member Reactivated', 'Department access restored.');
       queryClient.invalidateQueries({ queryKey: ['members-roster'] });
+    },
+    onError: (err: any) => {
+      toast.error('Reactivation Failed', err.message || 'Could not reactivate member');
     },
   });
 
@@ -314,7 +325,7 @@ export const MemberManagementPage: React.FC = () => {
                     </TableCell>
                     <TableCell className="font-mono text-xs text-muted-foreground">{m.discordUserId}</TableCell>
                     <TableCell>
-                      <div className="flex flex-wrap gap-1 max-w-[200px]">
+                      <div className="flex flex-wrap gap-1 max-w-[220px]">
                         {m.roleIds?.map((rId) => (
                           <span
                             key={rId}
@@ -322,6 +333,11 @@ export const MemberManagementPage: React.FC = () => {
                           >
                             {rId.replace('role_', '').replace(/_/g, ' ').toUpperCase()}
                           </span>
+                        ))}
+                        {m.certifications?.map((cert) => (
+                          <Badge key={cert} variant="info" className="text-[9px] px-1.5 py-0">
+                            {cert}
+                          </Badge>
                         ))}
                       </div>
                     </TableCell>
@@ -566,7 +582,8 @@ export const MemberManagementPage: React.FC = () => {
               variant="destructive"
               size="sm"
               isLoading={suspendMutation.isPending}
-              onClick={() => suspendMutation.mutate(suspendReason)}
+              disabled={suspendReason.trim().length < 3}
+              onClick={() => suspendMutation.mutate(suspendReason.trim())}
             >
               Confirm Suspension
             </Button>
@@ -610,8 +627,8 @@ export const MemberManagementPage: React.FC = () => {
                 <Button
                   size="sm"
                   isLoading={disciplineMutation.isPending}
-                  disabled={!disciplineReason.trim()}
-                  onClick={() => disciplineMutation.mutate({ type: disciplineType, reason: disciplineReason })}
+                  disabled={disciplineReason.trim().length < 3}
+                  onClick={() => disciplineMutation.mutate({ type: disciplineType, reason: disciplineReason.trim() })}
                 >
                   Issue
                 </Button>

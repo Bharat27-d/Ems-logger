@@ -31,6 +31,7 @@ export const EpcrPage: React.FC = () => {
   const [outcomeFilter, setOutcomeFilter] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const [selectedReport, setSelectedReport] = useState<PatientCareReport | null>(null);
 
   // Form state
   const [patientName, setPatientName] = useState('');
@@ -236,7 +237,12 @@ export const EpcrPage: React.FC = () => {
                 reports.map((r) => {
                   const outcomeInfo = OUTCOME_LABELS[r.outcome] || OUTCOME_LABELS.treated_on_scene;
                   return (
-                    <TableRow key={r.id}>
+                    <TableRow
+                      key={r.id}
+                      className="cursor-pointer"
+                      onClick={() => setSelectedReport(r)}
+                      title="Click to inspect full Patient Care Report"
+                    >
                       <TableCell className="font-mono text-xs text-muted-foreground whitespace-nowrap">
                         {format(new Date(r.createdAt), 'dd MMM HH:mm')}
                       </TableCell>
@@ -349,7 +355,15 @@ export const EpcrPage: React.FC = () => {
               <label className="font-medium text-foreground block">Outcome *</label>
               <select
                 value={outcome}
-                onChange={(e) => setOutcome(e.target.value as EpcrOutcome)}
+                onChange={(e) => {
+                  const next = e.target.value as EpcrOutcome;
+                  setOutcome(next);
+                  if (next === 'treated_on_scene' || next === 'refused_care') {
+                    setHospital('');
+                  } else if (!hospital) {
+                    setHospital(config?.stations?.[0] || 'Pillbox Hill Medical Center');
+                  }
+                }}
                 className="w-full px-2.5 py-2 bg-background border border-input rounded-md text-xs text-foreground"
               >
                 <option value="treated_on_scene">Treated on Scene</option>
@@ -406,6 +420,75 @@ export const EpcrPage: React.FC = () => {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* ePCR Full Report Inspector Modal */}
+      <Modal
+        isOpen={!!selectedReport}
+        onClose={() => setSelectedReport(null)}
+        title={selectedReport ? `ePCR — ${selectedReport.patientName}` : 'ePCR Details'}
+        description={
+          selectedReport
+            ? `Logged ${format(new Date(selectedReport.createdAt), 'dd MMM yyyy HH:mm')} by ${selectedReport.memberName}`
+            : undefined
+        }
+        maxWidth="lg"
+      >
+        {selectedReport && (
+          <div className="space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-3 p-3 rounded-md bg-muted/40 border border-border">
+              <div>
+                <span className="text-muted-foreground block text-[10px] uppercase">Incident</span>
+                <span className="font-semibold text-foreground">{selectedReport.incidentType}</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground block text-[10px] uppercase">Location</span>
+                <span className="font-medium text-foreground">{selectedReport.location}</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground block text-[10px] uppercase">Outcome</span>
+                <span className="font-medium text-foreground">
+                  {OUTCOME_LABELS[selectedReport.outcome]?.label || selectedReport.outcome}
+                </span>
+              </div>
+              <div>
+                <span className="text-muted-foreground block text-[10px] uppercase">Hospital / Billing</span>
+                <span className="font-mono text-emerald-400 font-semibold">
+                  ${(selectedReport.billingAmount || 0).toLocaleString()}
+                  {selectedReport.hospital ? ` • ${selectedReport.hospital}` : ''}
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <span className="text-muted-foreground font-medium block">Injuries / Assessment</span>
+              <p className="p-2.5 rounded-md bg-card border border-border text-foreground">{selectedReport.injuries}</p>
+            </div>
+
+            <div className="space-y-1">
+              <span className="text-muted-foreground font-medium block">Treatments Administered</span>
+              <p className="p-2.5 rounded-md bg-card border border-border text-foreground whitespace-pre-wrap">
+                {selectedReport.treatmentGiven}
+              </p>
+            </div>
+
+            {(selectedReport.partnerName || selectedReport.notes) && (
+              <div className="space-y-1">
+                <span className="text-muted-foreground font-medium block">Crew & Notes</span>
+                <p className="p-2.5 rounded-md bg-card border border-border text-muted-foreground">
+                  {selectedReport.partnerName ? `Partner: ${selectedReport.partnerName}. ` : ''}
+                  {selectedReport.notes || ''}
+                </p>
+              </div>
+            )}
+
+            <div className="flex justify-end pt-2 border-t border-border">
+              <Button variant="outline" size="sm" onClick={() => setSelectedReport(null)}>
+                Close
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

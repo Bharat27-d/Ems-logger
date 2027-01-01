@@ -61,12 +61,18 @@ export const Modal: React.FC<ModalProps> = ({
         )}
         role="dialog"
         aria-modal="true"
+        aria-labelledby="modal-title"
+        aria-describedby={description ? 'modal-description' : undefined}
       >
-        <div className="flex items-start justify-between pb-4 border-b border-border">
-          <div>
-            <h3 className="text-base font-semibold text-foreground tracking-tight">{title}</h3>
+        <div className="flex items-start justify-between pb-4 border-b border-border gap-3">
+          <div className="min-w-0">
+            <h3 id="modal-title" className="text-base font-semibold text-foreground tracking-tight">
+              {title}
+            </h3>
             {description && (
-              <p className="text-xs text-muted-foreground mt-1">{description}</p>
+              <p id="modal-description" className="text-xs text-muted-foreground mt-1">
+                {description}
+              </p>
             )}
           </div>
           <button

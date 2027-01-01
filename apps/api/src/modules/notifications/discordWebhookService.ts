@@ -19,6 +19,8 @@ interface DiscordEmbed {
 
 type WebhookCategory = 'clock' | 'request' | 'overdue';
 
+const DISCORD_USER_AGENT = 'EMSLogger (https://ems-logger-5uqk.vercel.app, 1.0.0)';
+
 function validateDiscordWebhookUrl(url: string): boolean {
   try {
     const parsed = new URL(url);
@@ -33,10 +35,50 @@ function validateDiscordWebhookUrl(url: string): boolean {
   }
 }
 
+function parseDiscordErrorDetail(status: number, bodyText: string): { statusCode: number; message: string } {
+  const lower = bodyText.toLowerCase();
+  const isHtml = lower.includes('<!doctype html') || lower.includes('<html');
+
+  if (status === 429 || lower.includes('error 1015') || lower.includes('rate limit')) {
+    return {
+      statusCode: 429,
+      message:
+        'Discord / Cloudflare is temporarily rate-limiting requests from this server IP (HTTP 429). Please wait 10–15 minutes and try again.',
+    };
+  }
+
+  if (!isHtml && bodyText.trim()) {
+    try {
+      const parsed = JSON.parse(bodyText);
+      const detail = parsed.message || parsed.error_description || parsed.error;
+      if (detail) {
+        return {
+          statusCode: status >= 400 && status < 500 ? status : 400,
+          message: `Discord webhook rejected (${status}): ${detail}`,
+        };
+      }
+    } catch {
+      return {
+        statusCode: 400,
+        message: `Discord webhook HTTP ${status}: ${bodyText.slice(0, 180)}`,
+      };
+    }
+  }
+
+  return {
+    statusCode: 400,
+    message: `Discord webhook returned HTTP ${status}. Please verify the webhook URL and try again.`,
+  };
+}
+
 async function postEmbed(webhookUrl: string, embed: DiscordEmbed, departmentName: string): Promise<void> {
   const response = await fetch(webhookUrl, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'User-Agent': DISCORD_USER_AGENT,
+    },
     body: JSON.stringify({
       username: `${departmentName} CAD`,
       embeds: [
@@ -51,7 +93,8 @@ async function postEmbed(webhookUrl: string, embed: DiscordEmbed, departmentName
 
   if (!response.ok) {
     const text = await response.text().catch(() => '');
-    throw new Error(`Discord webhook HTTP ${response.status}: ${text}`);
+    const parsed = parseDiscordErrorDetail(response.status, text);
+    throw new AppError(parsed.message, parsed.statusCode);
   }
 }
 
@@ -101,6 +144,9 @@ export async function sendTestDiscordWebhook(customUrl?: string | null): Promise
       settings.departmentName
     );
   } catch (err) {
+    if (err instanceof AppError) {
+      throw err;
+    }
     throw new AppError(`Failed to deliver test webhook: ${(err as Error).message}`, 400);
   }
 }
